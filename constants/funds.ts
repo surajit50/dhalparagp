@@ -8,7 +8,7 @@ export const STATUTORY_FUNDS = [
       "16th CFC",
       "15th CFC",
       "5th SFC",
-      "6th SFC"
+      "6th SFC",
       "UBUP",
       "MNB/SBM",
       "CHCMI/NRHM",
