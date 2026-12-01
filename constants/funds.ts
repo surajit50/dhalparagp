@@ -5,6 +5,10 @@ export const STATUTORY_FUNDS = [
       "MGNREGS",
       "Central Finance Commission (CFC)",
       "Performance Based Grant (SFC)",
+      "16th CFC",
+      "15th CFC",
+      "5th SFC",
+      "6th SFC"
       "UBUP",
       "MNB/SBM",
       "CHCMI/NRHM",
