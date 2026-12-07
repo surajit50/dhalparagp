@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/db";
 import type { NregaCertificateStatus } from "@prisma/client";
+import { revalidatePath } from "next/cache";
 import { getCertificateApplicabilityStatus } from "@/lib/utils/nrega";
 export { getCertificateApplicabilityStatus };
 
@@ -105,6 +106,7 @@ export async function initializeCertificates(workId: string) {
       }
     });
 
+    revalidatePath(`/employeedashboard/nrega/works/${workId}`, "layout");
     return { success: true, message: `Created ${toCreate.length} certificate(s) successfully` };
   } catch (error) {
     console.error("Error initializing certificates:", error);
@@ -167,6 +169,7 @@ export async function updateCertificateStatus(
   certificationText?: string,
   signatureDesignation?: string,
   signatureBlock?: string,
+  signatureDate?: Date | string | null,
 ) {
   try {
     const now = new Date();
@@ -175,15 +178,18 @@ export async function updateCertificateStatus(
     if (certificationText !== undefined) updateData.certificationText = certificationText;
     if (signatureDesignation !== undefined) updateData.signatureDesignation = signatureDesignation;
     if (signatureBlock !== undefined) updateData.signatureBlock = signatureBlock;
+    if (signatureDate !== undefined) {
+      updateData.signatureDate = signatureDate ? new Date(signatureDate) : null;
+    }
 
     if (status === "COMPLETED") {
       updateData.generatedAt = now;
-      updateData.signatureDate = now;
+      if (signatureDate === undefined) updateData.signatureDate = now;
     }
     if (status === "PRINTED") {
       updateData.printedAt = now;
       // Ensure signature date exists when printing
-      updateData.signatureDate = now;
+      if (signatureDate === undefined) updateData.signatureDate = now;
     }
 
     await db.$transaction([
@@ -201,10 +207,42 @@ export async function updateCertificateStatus(
       }),
     ]);
 
+    revalidatePath(`/employeedashboard/nrega/works/${workId}`, "layout");
     return { success: true, message: `Certificate-${certificateNumber} updated` };
   } catch (error) {
     console.error("Error updating certificate:", error);
     return { success: false, message: "Failed to update certificate" };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Fetch All Certificates Data for Excel Export
+// ---------------------------------------------------------------------------
+
+export async function fetchAllCertificatesForExport(workId: string) {
+  try {
+    const [work, certificates, verifications, templates] = await Promise.all([
+      db.nregaWork.findUnique({ where: { id: workId } }),
+      db.nregaCertificate.findMany({
+        where: { workId },
+        orderBy: { certificateNumber: "asc" },
+      }),
+      db.nregaCertificateVerification.findMany({
+        where: { workId },
+        orderBy: [{ certificateNumber: "asc" }, { createdAt: "asc" }],
+      }),
+      db.nregaCertificateTemplate.findMany({
+        where: { active: true },
+        orderBy: { certificateNumber: "asc" },
+      }),
+    ]);
+
+    if (!work) return null;
+
+    return { work, certificates, verifications, templates };
+  } catch (error) {
+    console.error("Error fetching certificates for export:", error);
+    return null;
   }
 }
 

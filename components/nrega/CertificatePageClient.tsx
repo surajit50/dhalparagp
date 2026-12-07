@@ -1,11 +1,20 @@
 "use client";
 
 import React, { useState, useRef, useTransition, useMemo } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { useReactToPrint } from "react-to-print";
@@ -13,8 +22,16 @@ import { saveVerifications } from "@/action/nrega/verification-actions";
 import { updateCertificateStatus } from "@/action/nrega/certificate-actions";
 import CertificatePreview from "./certificates/CertificatePreview";
 import VerificationTable, { type VerificationRow } from "./certificates/VerificationTable";
-import type { NregaWork, NregaCertificate, NregaCertificateVerification, NregaCertificateTemplate } from "@prisma/client";
-import { formatDate } from "@/lib/date";
+import type {
+  NregaWork,
+  NregaCertificate,
+  NregaCertificateVerification,
+  NregaCertificateTemplate,
+  NregaSignatureSetting,
+} from "@prisma/client";
+import { CERTIFICATE_STATUS_CONFIG } from "@/lib/utils/nrega-ui";
+import { exportCertificateToExcel } from "@/lib/utils/nrega-excel";
+import { cn } from "@/lib/utils";
 import {
   Printer,
   Save,
@@ -24,6 +41,7 @@ import {
   ArrowLeft,
   CheckCircle,
   Download,
+  FileSpreadsheet,
 } from "lucide-react";
 
 interface CertificatePageProps {
@@ -31,6 +49,7 @@ interface CertificatePageProps {
   certificate: NregaCertificate;
   verifications: NregaCertificateVerification[];
   template: NregaCertificateTemplate | null;
+  signatureSettings?: NregaSignatureSetting[];
 }
 
 export default function CertificatePageClient({
@@ -38,7 +57,10 @@ export default function CertificatePageClient({
   certificate,
   verifications: initialVerifications,
   template,
+  signatureSettings = [],
 }: CertificatePageProps) {
+  const defaultSetting = signatureSettings.find((s) => s.isDefault);
+
   const [mode, setMode] = useState<"edit" | "preview">(
     certificate.status === "DRAFT" ? "edit" : "preview"
   );
@@ -54,10 +76,18 @@ export default function CertificatePageClient({
     certificate.certificationText || template?.certificationText || ""
   );
   const [signatureDesignation, setSignatureDesignation] = useState(
-    certificate.signatureDesignation || template?.signatureDesignation || "Block Development Officer"
+    certificate.signatureDesignation ||
+      defaultSetting?.designation ||
+      template?.signatureDesignation ||
+      "Block Development Officer"
   );
   const [signatureBlock, setSignatureBlock] = useState(
-    certificate.signatureBlock || work.block
+    certificate.signatureBlock || defaultSetting?.block || work.block
+  );
+  const [signatureDate, setSignatureDate] = useState(
+    certificate.signatureDate
+      ? new Date(certificate.signatureDate).toISOString().slice(0, 10)
+      : ""
   );
   const [isPending, startTransition] = useTransition();
   const printRef = useRef<HTMLDivElement>(null);
@@ -81,28 +111,26 @@ export default function CertificatePageClient({
   const handleSave = () => {
     startTransition(async () => {
       try {
-        // Save verifications
-        const result = await saveVerifications(
-          work.id,
-          certificate.certificateNumber,
-          verifications
-        );
+        const [verifResult, certResult] = await Promise.all([
+          saveVerifications(work.id, certificate.certificateNumber, verifications),
+          updateCertificateStatus(
+            work.id,
+            certificate.certificateNumber,
+            certificate.status as "DRAFT" | "COMPLETED" | "PRINTED" | "NOT_APPLICABLE",
+            certText,
+            signatureDesignation,
+            signatureBlock,
+            signatureDate || null
+          ),
+        ]);
 
-        // Update certificate text and signature
-        await updateCertificateStatus(
-          work.id,
-          certificate.certificateNumber,
-          certificate.status as "DRAFT" | "COMPLETED" | "PRINTED" | "NOT_APPLICABLE",
-          certText,
-          signatureDesignation,
-          signatureBlock
-        );
-
-        if (result.success) {
+        if (verifResult.success && certResult.success) {
           toast.success("Verification data and certificate saved");
           router.refresh();
         } else {
-          toast.error(result.message);
+          toast.error(
+            !verifResult.success ? verifResult.message : certResult.message
+          );
         }
       } catch {
         toast.error("An error occurred");
@@ -119,15 +147,28 @@ export default function CertificatePageClient({
 
     startTransition(async () => {
       try {
-        await saveVerifications(work.id, certificate.certificateNumber, verifications);
-        await updateCertificateStatus(
+        const verifResult = await saveVerifications(
+          work.id,
+          certificate.certificateNumber,
+          verifications
+        );
+        if (!verifResult.success) {
+          toast.error(verifResult.message);
+          return;
+        }
+        const certResult = await updateCertificateStatus(
           work.id,
           certificate.certificateNumber,
           "COMPLETED",
           certText,
           signatureDesignation,
-          signatureBlock
+          signatureBlock,
+          signatureDate || undefined
         );
+        if (!certResult.success) {
+          toast.error(certResult.message);
+          return;
+        }
         toast.success("Certificate marked as completed");
         router.refresh();
         setMode("preview");
@@ -140,7 +181,19 @@ export default function CertificatePageClient({
   const handleMarkPrinted = () => {
     startTransition(async () => {
       try {
-        await updateCertificateStatus(work.id, certificate.certificateNumber, "PRINTED");
+        const certResult = await updateCertificateStatus(
+          work.id,
+          certificate.certificateNumber,
+          "PRINTED",
+          certText,
+          signatureDesignation,
+          signatureBlock,
+          signatureDate || undefined
+        );
+        if (!certResult.success) {
+          toast.error(certResult.message);
+          return;
+        }
         toast.success("Certificate marked as printed");
         handlePrint();
         router.refresh();
@@ -169,31 +222,75 @@ export default function CertificatePageClient({
       return {
         ...v,
         status: (edited?.status as NregaCertificateVerification["status"]) ?? v.status,
-        remarks: edited?.remarks ?? v.remarks ?? undefined,
+        remarks: edited?.remarks ?? v.remarks ?? null,
       };
     });
   }, [initialVerifications, editedVerificationsByKey]);
 
+  const effectiveCertificate: NregaCertificate = {
+    ...certificate,
+    certificationText: certText,
+    signatureDesignation,
+    signatureBlock,
+    signatureDate: signatureDate ? new Date(signatureDate) : certificate.signatureDate,
+  };
+
+  const handleExportExcel = () => {
+    try {
+      exportCertificateToExcel({
+        work,
+        certificate: effectiveCertificate,
+        verifications: previewVerifications,
+        templateTitle: certTitle,
+      });
+      toast.success(`Certificate-${certificate.certificateNumber} exported to Excel`);
+    } catch {
+      toast.error("Failed to export certificate to Excel");
+    }
+  };
+
+  const statusConfig =
+    CERTIFICATE_STATUS_CONFIG[certificate.status] || CERTIFICATE_STATUS_CONFIG.DRAFT;
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden">
         <div>
-          <button
-            onClick={() => router.back()}
-            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-2"
+          <Link
+            href={`/employeedashboard/nrega/works/${work.id}/certificates`}
+            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-2"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Certificates
-          </button>
-          <h2 className="text-xl font-bold">
-            Certificate-{certificate.certificateNumber}
-          </h2>
-          <p className="text-sm text-muted-foreground">
+          </Link>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-xl font-bold">
+              Certificate-{certificate.certificateNumber}
+            </h2>
+            <Badge
+              variant="outline"
+              className={cn("text-xs gap-1", statusConfig.color)}
+            >
+              {statusConfig.icon}
+              {statusConfig.label}
+            </Badge>
+          </div>
+          <p className="text-sm text-muted-foreground mt-0.5">
             {certificate.certificateName} — {work.workId}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            onClick={handleExportExcel}
+            disabled={isPending}
+            className="gap-2"
+            size="sm"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
+            Export Excel
+          </Button>
           {mode === "edit" ? (
             <>
               <Button variant="outline" onClick={() => setMode("preview")} className="gap-2" size="sm">
@@ -230,7 +327,7 @@ export default function CertificatePageClient({
 
       {/* Edit Mode */}
       {mode === "edit" && (
-        <div className="space-y-6">
+        <div className="space-y-6 print:hidden">
           {/* Verification Form */}
           <Card>
             <CardHeader>
@@ -248,7 +345,7 @@ export default function CertificatePageClient({
           {/* Certification Text */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Certification Text</CardTitle>
+              <CardTitle className="text-base">Certification & Signatory</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
@@ -260,7 +357,36 @@ export default function CertificatePageClient({
                   className="mt-1"
                 />
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+              {signatureSettings.length > 0 && (
+                <div>
+                  <Label>Load Saved Signatory Preset</Label>
+                  <Select
+                    onValueChange={(id) => {
+                      const chosen = signatureSettings.find((s) => s.id === id);
+                      if (chosen) {
+                        setSignatureDesignation(chosen.designation);
+                        if (chosen.block) setSignatureBlock(chosen.block);
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="mt-1 max-w-sm">
+                      <SelectValue placeholder="Choose from Signature Settings..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {signatureSettings.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.designation}
+                          {s.name ? ` (${s.name})` : ""}
+                          {s.isDefault ? " ★" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <Label>Signature Designation</Label>
                   <Input
@@ -277,6 +403,15 @@ export default function CertificatePageClient({
                     className="mt-1"
                   />
                 </div>
+                <div>
+                  <Label>Signature Date (Optional)</Label>
+                  <Input
+                    type="date"
+                    value={signatureDate}
+                    onChange={(e) => setSignatureDate(e.target.value)}
+                    className="mt-1"
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -287,13 +422,8 @@ export default function CertificatePageClient({
       <div ref={printRef}>
         <CertificatePreview
           work={work}
-          certificate={{
-            ...certificate,
-            certificationText: certText,
-            signatureDesignation,
-            signatureBlock,
-          }}
-          verifications={previewVerifications.map(v => ({ ...v, remarks: v.remarks ?? null }))}
+          certificate={effectiveCertificate}
+          verifications={previewVerifications}
           templateTitle={certTitle}
         />
       </div>

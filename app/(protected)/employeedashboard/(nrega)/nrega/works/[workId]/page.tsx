@@ -13,7 +13,8 @@ import {
 } from "@/components/ui/breadcrumb";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Edit, FileText, MapPin, DollarSign, User } from "lucide-react";
+import { Edit, FileText, MapPin, DollarSign, User, Layers } from "lucide-react";
+import { ExportAllCertificatesButton } from "@/components/nrega/ExportAllCertificatesButton";
 import { formatDate } from "@/lib/date";
 import { cn, formatCurrency } from "@/lib/utils";
 import {
@@ -65,13 +66,19 @@ export default async function WorkDetailPage({ params }: PageProps) {
             </Badge>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link href={`/employeedashboard/nrega/works/${workId}/edit`}>
             <Button variant="outline" className="gap-2" size="sm">
               <Edit className="h-4 w-4" />
               Edit Work
             </Button>
           </Link>
+          {certificateSummary.length > 0 && (
+            <ExportAllCertificatesButton
+              workDbId={work.id}
+              label="Export Certs (Excel)"
+            />
+          )}
           <Link href={`/employeedashboard/nrega/works/${workId}/certificates`}>
             <Button className="gap-2" size="sm">
               <FileText className="h-4 w-4" />
@@ -158,11 +165,36 @@ export default async function WorkDetailPage({ params }: PageProps) {
             <div className="border-t pt-2 mt-2" />
             <InfoRow label="Gram Sabha Approval" value={work.gramSabhaApprovalDate ? formatDate(work.gramSabhaApprovalDate) : null} />
             <InfoRow label="Admin Approval" value={work.adminApprovalNumber} />
+            <InfoRow label="Admin Approval Date" value={work.adminApprovalDate ? formatDate(work.adminApprovalDate) : null} />
             <InfoRow label="Technical Sanction" value={work.technicalSanctionNumber} />
+            <InfoRow label="Technical Sanction Date" value={work.technicalSanctionDate ? formatDate(work.technicalSanctionDate) : null} />
             <InfoRow label="DPR Number" value={work.dprNumber} />
+            <InfoRow label="DPR Date" value={work.dprDate ? formatDate(work.dprDate) : null} />
           </CardContent>
         </Card>
       </div>
+
+      {/* Convergence & Remarks */}
+      {(work.convergingDepartment || work.remarks) && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Layers className="h-4 w-4" />
+              Convergence & Remarks
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 text-sm">
+            <InfoRow label="Converging Department" value={work.convergingDepartment} />
+            <InfoRow label="Converging Scheme" value={work.convergingScheme} />
+            <InfoRow label="Convergence Category" value={work.convergenceCategory} />
+            <InfoRow label="Tech Knowledge Provided" value={work.technicalKnowledgeProvided} />
+            <InfoRow label="NOC Received" value={work.nocReceived} />
+            <InfoRow label="NOC / Memo Number" value={work.nocMemoNumber} />
+            <InfoRow label="NOC Date" value={work.nocDate ? formatDate(work.nocDate) : null} />
+            <InfoRow label="Remarks" value={work.remarks} />
+          </CardContent>
+        </Card>
+      )}
 
       {/* Certificate Summary */}
       {certificateSummary.length > 0 && (
@@ -194,43 +226,60 @@ export default async function WorkDetailPage({ params }: PageProps) {
                 style={{ width: `${certProgress.progress}%` }}
               />
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {certificateSummary.map((cert) => {
-                const isDone = cert.status === "COMPLETED" || cert.status === "PRINTED";
+                const isPrinted = cert.status === "PRINTED";
+                const isCompleted = cert.status === "COMPLETED";
+                const isDone = isCompleted || isPrinted;
                 const isNA = cert.status === "NOT_APPLICABLE";
-                return (
+
+                const cardInner = (
                   <div
-                    key={cert.certificateNumber}
                     className={cn(
-                      "p-3 rounded-lg border text-center transition-colors",
-                      isDone
-                        ? "bg-green-50 border-green-200"
-                        : isNA
-                          ? "bg-orange-50 border-orange-200"
-                          : "bg-muted/30 border-muted"
+                      "p-3 rounded-lg border text-center transition-all h-full",
+                      isPrinted
+                        ? "bg-blue-50/70 border-blue-200 hover:border-blue-300"
+                        : isCompleted
+                          ? "bg-green-50 border-green-200 hover:border-green-300"
+                          : isNA
+                            ? "bg-orange-50 border-orange-200 opacity-75"
+                            : "bg-muted/30 border-muted hover:border-primary/40"
                     )}
                   >
                     <p className="text-xs font-bold text-muted-foreground">
                       Cert-{cert.certificateNumber}
                     </p>
-                    <p className="text-[10px] mt-0.5 truncate font-medium">
+                    <p className="text-[11px] mt-0.5 truncate font-medium">
                       {cert.certificateName}
                     </p>
                     <Badge
                       variant="outline"
                       className={cn(
-                        "text-[10px] mt-1 font-medium",
-                        isDone ? "text-green-700 border-green-200 bg-green-100" :
-                        cert.status === "PRINTED" ? "text-blue-700 border-blue-200 bg-blue-100" :
-                        isNA ? "text-orange-600 border-orange-200 bg-orange-100" :
-                        "text-gray-500"
+                        "text-[10px] mt-1.5 font-medium",
+                        isPrinted
+                          ? "text-blue-700 border-blue-200 bg-blue-100"
+                          : isDone
+                            ? "text-green-700 border-green-200 bg-green-100"
+                            : isNA
+                              ? "text-orange-600 border-orange-200 bg-orange-100"
+                              : "text-gray-600"
                       )}
                     >
-                      {isNA ? "N/A" :
-                       cert.status === "PRINTED" ? "Printed" :
-                       isDone ? "Done" : "Pending"}
+                      {isNA ? "N/A" : isPrinted ? "Printed" : isCompleted ? "Done" : "Pending"}
                     </Badge>
                   </div>
+                );
+
+                return isNA ? (
+                  <div key={cert.certificateNumber}>{cardInner}</div>
+                ) : (
+                  <Link
+                    key={cert.certificateNumber}
+                    href={`/employeedashboard/nrega/works/${workId}/certificates/${cert.certificateNumber}`}
+                    className="block"
+                  >
+                    {cardInner}
+                  </Link>
                 );
               })}
             </div>

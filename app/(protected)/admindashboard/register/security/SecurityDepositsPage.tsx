@@ -55,6 +55,8 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { MarkPaidButton } from "./MarkPaidButton";
 import { motion, AnimatePresence } from "framer-motion";
+import { updateTransferToGpOwnFund } from "@/action/deposits";
+import { useToast } from "@/components/ui/use-toast";
 
 interface SecurityDepositsPageProps {
   deposits: Deposit[];
@@ -74,6 +76,22 @@ const formatCurrency = (amount: number) => {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(amount);
+};
+
+const normalizeFundType = (
+  fundType?: string | null,
+): "tied" | "untied" | "other" => {
+  const lower = fundType?.trim().toLowerCase();
+  if (lower === "tied") return "tied";
+  if (lower === "untied") return "untied";
+  return "other";
+};
+
+const formatFundTypeLabel = (fundType?: string | null): string => {
+  const normalized = normalizeFundType(fundType);
+  if (normalized === "tied") return "Tied";
+  if (normalized === "untied") return "Untied";
+  return fundType?.trim() || "N/A";
 };
 
 const calculateMaturityDate = (completionDate: Date | null) => {
@@ -98,10 +116,12 @@ const WorkDetailsDialog = ({
   deposit,
   open,
   onClose,
+  transferToGpOwnFund,
 }: {
   deposit: Deposit | null;
   open: boolean;
   onClose: () => void;
+  transferToGpOwnFund: boolean;
 }) => {
   if (!deposit) return null;
 
@@ -119,8 +139,11 @@ const WorkDetailsDialog = ({
       ? bidAgency?.name + "(" + bidAgency.proprietorName + ")" || ""
       : bidAgency?.name;
 
-  const workName =
-    worksDetails?.ApprovedActionPlanDetails?.activityDescription || "N/A";
+  const actionPlan = worksDetails?.ApprovedActionPlanDetails;
+  const workName = actionPlan?.activityDescription || "N/A";
+  const activityCode = actionPlan?.activityCode || "N/A";
+  const fundTypeLabel = formatFundTypeLabel(actionPlan?.fundType);
+  const schemeName = actionPlan?.schemeName || "N/A";
 
   const isMature = daysRemaining !== null && daysRemaining < 0;
   const isApproaching =
@@ -257,17 +280,67 @@ const WorkDetailsDialog = ({
             </div>
           </div>
 
-          {/* Work Sl No */}
-          {worksDetails?.workslno && (
-            <div className="flex items-center justify-between rounded-xl bg-slate-50 border border-slate-100 px-4 py-3">
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-                Work Sl. No.
-              </span>
-              <span className="text-sm font-bold text-slate-800">
-                {worksDetails.workslno}
-              </span>
+          {/* Work Sl No & Activity Code / Fund Type / GP Own Fund */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
+                Activity Code
+              </p>
+              <p className="text-sm font-bold text-slate-800 font-mono">
+                {activityCode}
+              </p>
             </div>
-          )}
+
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
+                Fund / Type
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-semibold text-slate-800">
+                  {schemeName}
+                </span>
+                <Badge
+                  variant="outline"
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border-0 ${
+                    normalizeFundType(actionPlan?.fundType) === "tied"
+                      ? "bg-blue-100 text-blue-700"
+                      : normalizeFundType(actionPlan?.fundType) === "untied"
+                        ? "bg-teal-100 text-teal-700"
+                        : "bg-slate-200 text-slate-600"
+                  }`}
+                >
+                  {fundTypeLabel}
+                </Badge>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
+                Transfer to GP Own Fund
+              </p>
+              <Badge
+                variant="outline"
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold border-0 ${
+                  transferToGpOwnFund
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-slate-200 text-slate-700"
+                }`}
+              >
+                {transferToGpOwnFund ? "Yes" : "No"}
+              </Badge>
+            </div>
+
+            {worksDetails?.workslno && (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
+                  Work Sl. No.
+                </p>
+                <p className="text-sm font-bold text-slate-800">
+                  {worksDetails.workslno}
+                </p>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Footer */}
@@ -292,6 +365,9 @@ const DepositTableRow = memo(
     selectedDeposits,
     onToggleSelection,
     depositStatuses,
+    transferToGpOwnFund,
+    isUpdatingGpOwnFund,
+    onToggleGpOwnFund,
     onViewDetails,
   }: {
     deposit: Deposit;
@@ -299,6 +375,9 @@ const DepositTableRow = memo(
     selectedDeposits: Set<string>;
     onToggleSelection: (id: string) => void;
     depositStatuses: Record<string, "paid" | "unpaid">;
+    transferToGpOwnFund: boolean;
+    isUpdatingGpOwnFund: boolean;
+    onToggleGpOwnFund: (depositId: string, nextValue: boolean) => void;
     onViewDetails: (deposit: Deposit) => void;
   }) => {
     const { data: session } = useSession();
@@ -320,8 +399,12 @@ const DepositTableRow = memo(
         ? bidAgency?.name + "(" + bidAgency.proprietorName + ")" || ""
         : bidAgency?.name;
 
-    const workName =
-      worksDetails?.ApprovedActionPlanDetails?.activityDescription;
+    const actionPlan = worksDetails?.ApprovedActionPlanDetails;
+    const workName = actionPlan?.activityDescription;
+    const activityCode = actionPlan?.activityCode;
+    const fundTypeNormalized = normalizeFundType(actionPlan?.fundType);
+    const fundTypeLabel = formatFundTypeLabel(actionPlan?.fundType);
+    const schemeName = actionPlan?.schemeName;
 
     const currentStatus =
       depositStatuses[deposit.id] || normalizeStatus(deposit.paymentstatus);
@@ -341,7 +424,7 @@ const DepositTableRow = memo(
       <TableRow
         className={`group border-b border-slate-100 border-l-4 transition-all duration-200 ${rowAccent}`}
       >
-        <TableCell className="px-5 py-4 w-12">
+        <TableCell className="px-4 py-4 w-10">
           {!isAgency && (
             <Checkbox
               checked={selectedDeposits.has(deposit.id)}
@@ -351,20 +434,26 @@ const DepositTableRow = memo(
             />
           )}
         </TableCell>
-        <TableCell className="px-5 py-4">
+        <TableCell className="px-4 py-4">
           <span className="inline-flex items-center justify-center h-6 w-6 rounded-full bg-slate-100 text-slate-600 text-xs font-bold">
             {index + 1}
           </span>
         </TableCell>
-        <TableCell className="px-5 py-4">
+        <TableCell className="px-4 py-4">
           <div className="space-y-1">
-            <div className="font-semibold text-slate-900 line-clamp-2 max-w-[240px] text-sm">
+            <div className="font-semibold text-slate-900 line-clamp-2 max-w-[230px] text-sm">
               {agince}
             </div>
+            {activityCode && (
+              <div className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-mono font-semibold text-slate-700">
+                <Hash className="h-3 w-3 text-slate-400" />
+                {activityCode}
+              </div>
+            )}
             {workName && (
               <button
                 onClick={() => onViewDetails(deposit)}
-                className="flex items-center gap-1 text-xs text-orange-600 hover:text-orange-700 hover:underline font-medium transition-colors max-w-[240px] text-left"
+                className="flex items-center gap-1 text-xs text-orange-600 hover:text-orange-700 hover:underline font-medium transition-colors max-w-[230px] text-left"
                 title="Click to view work details"
               >
                 <Briefcase className="h-3 w-3 shrink-0" />
@@ -373,7 +462,7 @@ const DepositTableRow = memo(
             )}
           </div>
         </TableCell>
-        <TableCell className="px-5 py-4">
+        <TableCell className="px-4 py-4">
           {nitDetails && (
             <ShowNitDetails
               nitdetails={nitDetails.memoNumber}
@@ -382,12 +471,33 @@ const DepositTableRow = memo(
             />
           )}
         </TableCell>
-        <TableCell className="px-5 py-4 text-right">
+        <TableCell className="px-4 py-4">
+          <div className="flex flex-col gap-1">
+            <Badge
+              variant="outline"
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold border-0 w-fit ${
+                fundTypeNormalized === "tied"
+                  ? "bg-blue-50 text-blue-700 ring-1 ring-blue-600/20"
+                  : fundTypeNormalized === "untied"
+                    ? "bg-teal-50 text-teal-700 ring-1 ring-teal-600/20"
+                    : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {fundTypeLabel}
+            </Badge>
+            {schemeName && (
+              <span className="text-[11px] text-slate-500 font-medium">
+                {schemeName}
+              </span>
+            )}
+          </div>
+        </TableCell>
+        <TableCell className="px-4 py-4 text-right">
           <span className="font-bold text-slate-900 tabular-nums text-sm">
             {formatCurrency(deposit.securityDepositAmt)}
           </span>
         </TableCell>
-        <TableCell className="px-5 py-4">
+        <TableCell className="px-4 py-4">
           <div className="flex flex-col gap-1">
             <span className="text-sm font-medium text-slate-700">
               {maturityDate ? formatDate(maturityDate) : "N/A"}
@@ -407,7 +517,7 @@ const DepositTableRow = memo(
             )}
           </div>
         </TableCell>
-        <TableCell className="px-5 py-4">
+        <TableCell className="px-4 py-4">
           <Badge
             variant="outline"
             className={`rounded-full px-3 py-1 text-xs font-semibold border-0 ${
@@ -419,7 +529,60 @@ const DepositTableRow = memo(
             {currentStatus === "paid" ? "✓ Paid" : "● Unpaid"}
           </Badge>
         </TableCell>
-        <TableCell className="px-5 py-4 text-right">
+        <TableCell className="px-4 py-4">
+          {isAgency ? (
+            <Badge
+              variant="outline"
+              className={`rounded-full px-3 py-1 text-xs font-semibold border-0 ${
+                transferToGpOwnFund
+                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {transferToGpOwnFund ? "Yes" : "No"}
+            </Badge>
+          ) : (
+            <div
+              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5"
+              role="group"
+              aria-label="Transfer to GP Own Fund"
+            >
+              <button
+                type="button"
+                disabled={isUpdatingGpOwnFund}
+                onClick={() => {
+                  if (!transferToGpOwnFund) {
+                    onToggleGpOwnFund(deposit.id, true);
+                  }
+                }}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
+                  transferToGpOwnFund
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                } disabled:opacity-50`}
+              >
+                Yes
+              </button>
+              <button
+                type="button"
+                disabled={isUpdatingGpOwnFund}
+                onClick={() => {
+                  if (transferToGpOwnFund) {
+                    onToggleGpOwnFund(deposit.id, false);
+                  }
+                }}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
+                  !transferToGpOwnFund
+                    ? "bg-white text-slate-800 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                } disabled:opacity-50`}
+              >
+                No
+              </button>
+            </div>
+          )}
+        </TableCell>
+        <TableCell className="px-4 py-4 text-right">
           <div className="flex items-center justify-end gap-2">
             <Button
               size="sm"
@@ -482,13 +645,16 @@ const StatCard = ({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
   const { data: session } = useSession();
+  const { toast } = useToast();
   const isAgency = session?.user?.role === "agency";
   const [selectedDeposits, setSelectedDeposits] = useState<Set<string>>(
     new Set(),
   );
   const [selectedFund, setSelectedFund] = useState<string>("all");
+  const [fundTypeFilter, setFundTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("unpaid");
   const [maturityFilter, setMaturityFilter] = useState<string>("all");
+  const [gpOwnFundFilter, setGpOwnFundFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [depositStatuses, setDepositStatuses] = useState<
     Record<string, "paid" | "unpaid">
@@ -499,6 +665,18 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
     });
     return initialStatuses;
   });
+  const [gpOwnFundMap, setGpOwnFundMap] = useState<Record<string, boolean>>(
+    () => {
+      const initialMap: Record<string, boolean> = {};
+      deposits.forEach((deposit) => {
+        initialMap[deposit.id] = Boolean(deposit.transferToGpOwnFund);
+      });
+      return initialMap;
+    },
+  );
+  const [updatingGpOwnFundIds, setUpdatingGpOwnFundIds] = useState<Set<string>>(
+    new Set(),
+  );
 
   const [selectedWorkDeposit, setSelectedWorkDeposit] =
     useState<Deposit | null>(null);
@@ -532,10 +710,15 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
   const filteredDeposits = useMemo(
     () =>
       deposits.filter((deposit) => {
+        const actionPlan =
+          deposit.PaymentDetails?.[0]?.WorksDetail?.ApprovedActionPlanDetails;
+
         const fundMatch =
-          selectedFund === "all" ||
-          deposit.PaymentDetails?.[0]?.WorksDetail?.ApprovedActionPlanDetails
-            ?.schemeName === selectedFund;
+          selectedFund === "all" || actionPlan?.schemeName === selectedFund;
+
+        const normalizedFundType = normalizeFundType(actionPlan?.fundType);
+        const fundTypeMatch =
+          fundTypeFilter === "all" || normalizedFundType === fundTypeFilter;
 
         const currentStatus =
           depositStatuses[deposit.id] || normalizeStatus(deposit.paymentstatus);
@@ -543,6 +726,13 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
           statusFilter === "all" ||
           (statusFilter === "paid" && currentStatus === "paid") ||
           (statusFilter === "unpaid" && currentStatus === "unpaid");
+
+        const isTransferred =
+          gpOwnFundMap[deposit.id] ?? Boolean(deposit.transferToGpOwnFund);
+        const gpOwnFundMatch =
+          gpOwnFundFilter === "all" ||
+          (gpOwnFundFilter === "yes" && isTransferred) ||
+          (gpOwnFundFilter === "no" && !isTransferred);
 
         const paymentDetail = deposit.PaymentDetails?.[0];
         const completionDate = paymentDetail?.WorksDetail?.completionDate;
@@ -569,23 +759,34 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
           deposit.PaymentDetails?.[0]?.WorksDetail?.nitDetails?.memoNumber ||
             "",
         );
-        const workName =
-          deposit.PaymentDetails?.[0]?.WorksDetail?.ApprovedActionPlanDetails
-            ?.activityDescription || "";
+        const workName = actionPlan?.activityDescription || "";
+        const activityCode = String(actionPlan?.activityCode || "");
+        const queryLower = searchQuery.toLowerCase();
         const searchMatch =
           searchQuery === "" ||
-          bidAgency.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          nitNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          workName.toLowerCase().includes(searchQuery.toLowerCase());
+          bidAgency.toLowerCase().includes(queryLower) ||
+          nitNumber.toLowerCase().includes(queryLower) ||
+          workName.toLowerCase().includes(queryLower) ||
+          activityCode.toLowerCase().includes(queryLower);
 
-        return fundMatch && statusMatch && maturityMatch && searchMatch;
+        return (
+          fundMatch &&
+          fundTypeMatch &&
+          statusMatch &&
+          maturityMatch &&
+          gpOwnFundMatch &&
+          searchMatch
+        );
       }),
     [
       deposits,
       selectedFund,
+      fundTypeFilter,
       statusFilter,
       maturityFilter,
+      gpOwnFundFilter,
       depositStatuses,
+      gpOwnFundMap,
       searchQuery,
     ],
   );
@@ -650,6 +851,45 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
     setSelectedDeposits(new Set());
   }, [selectedDeposits]);
 
+  const handleToggleGpOwnFund = useCallback(
+    async (depositId: string, nextValue: boolean) => {
+      const previousValue = gpOwnFundMap[depositId] ?? false;
+
+      setGpOwnFundMap((prev) => ({ ...prev, [depositId]: nextValue }));
+      setUpdatingGpOwnFundIds((prev) => {
+        const next = new Set(prev);
+        next.add(depositId);
+        return next;
+      });
+
+      const result = await updateTransferToGpOwnFund({
+        depositId,
+        transferToGpOwnFund: nextValue,
+      });
+
+      setUpdatingGpOwnFundIds((prev) => {
+        const next = new Set(prev);
+        next.delete(depositId);
+        return next;
+      });
+
+      if (!result.success) {
+        setGpOwnFundMap((prev) => ({ ...prev, [depositId]: previousValue }));
+        toast({
+          variant: "destructive",
+          title: "Update failed",
+          description: result.message,
+        });
+      } else {
+        toast({
+          title: "Updated",
+          description: result.message,
+        });
+      }
+    },
+    [gpOwnFundMap, toast],
+  );
+
   const exportToPDF = useCallback(() => {
     try {
       const doc = new jsPDF("landscape", "mm", "a4");
@@ -661,11 +901,17 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
         align: "center",
       });
 
-      doc.setFontSize(12);
+      doc.setFontSize(11);
       doc.setFont("helvetica", "normal");
       const currentDate = new Date().toLocaleDateString("en-IN");
       const fundFilterText =
-        selectedFund === "all" ? "All Fund Types" : selectedFund;
+        selectedFund === "all" ? "All Funds" : selectedFund;
+      const fundTypeFilterText =
+        fundTypeFilter === "all"
+          ? "All Types"
+          : fundTypeFilter === "tied"
+            ? "Tied"
+            : "Untied";
       const statusFilterText =
         statusFilter === "all" ? "All Statuses" : statusFilter;
       const maturityFilterText =
@@ -676,8 +922,14 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
             : maturityFilter === "unmature"
               ? "Un-Matured"
               : "Approaching";
+      const gpOwnFundFilterText =
+        gpOwnFundFilter === "all"
+          ? "All"
+          : gpOwnFundFilter === "yes"
+            ? "Yes"
+            : "No";
       doc.text(
-        `Generated on: ${currentDate} | Fund: ${fundFilterText} | Status: ${statusFilterText} | Maturity: ${maturityFilterText}`,
+        `Generated: ${currentDate} | Fund: ${fundFilterText} | Type: ${fundTypeFilterText} | Status: ${statusFilterText} | Maturity: ${maturityFilterText} | GP Own Fund: ${gpOwnFundFilterText}`,
         pageWidth / 2,
         30,
         { align: "center" },
@@ -710,14 +962,20 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
         const daysRemaining = calculateDaysRemaining(maturityDate);
         const currentStatus =
           depositStatuses[deposit.id] || normalizeStatus(deposit.paymentstatus);
-        const workName =
-          worksDetails?.ApprovedActionPlanDetails?.activityDescription || "N/A";
+        const actionPlan = worksDetails?.ApprovedActionPlanDetails;
+        const workName = actionPlan?.activityDescription || "N/A";
+        const activityCode = actionPlan?.activityCode || "N/A";
+        const fundTypeLabel = formatFundTypeLabel(actionPlan?.fundType);
+        const isTransferred =
+          gpOwnFundMap[deposit.id] ?? Boolean(deposit.transferToGpOwnFund);
 
         return [
           index + 1,
           bidAgency,
+          activityCode,
           workName,
           nitDetails?.memoNumber || "N/A",
+          fundTypeLabel,
           deposit.securityDepositAmt,
           maturityDate ? formatDate(maturityDate) : "N/A",
           daysRemaining === null
@@ -726,6 +984,7 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
               ? "Matured"
               : `${daysRemaining} days`,
           currentStatus === "paid" ? "Paid" : "unpaid",
+          isTransferred ? "Yes" : "No",
         ];
       });
 
@@ -734,12 +993,15 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
           [
             "Sl No",
             "Agency Name",
+            "Activity Code",
             "Work Name",
             "NIT Details",
+            "Tied/Untied",
             "Amount",
             "Maturity Date",
             "Days Remaining",
             "Status",
+            "GP Own Fund",
           ],
         ],
         body: tableData,
@@ -749,24 +1011,27 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
           fillColor: [234, 88, 12],
           textColor: 255,
           fontStyle: "bold",
-          fontSize: 10,
+          fontSize: 9,
           halign: "center",
         },
-        bodyStyles: { fontSize: 9, cellPadding: 3 },
+        bodyStyles: { fontSize: 8, cellPadding: 2.5 },
         columnStyles: {
-          0: { halign: "center", cellWidth: 12 },
-          1: { halign: "left", cellWidth: 40 },
-          2: { halign: "left", cellWidth: 50 },
-          3: { halign: "left", cellWidth: 30 },
-          4: { halign: "right", cellWidth: 30 },
-          5: { halign: "center", cellWidth: 28 },
-          6: { halign: "center", cellWidth: 28 },
+          0: { halign: "center", cellWidth: 10 },
+          1: { halign: "left", cellWidth: 35 },
+          2: { halign: "left", cellWidth: 24 },
+          3: { halign: "left", cellWidth: 44 },
+          4: { halign: "left", cellWidth: 26 },
+          5: { halign: "center", cellWidth: 20 },
+          6: { halign: "right", cellWidth: 24 },
           7: { halign: "center", cellWidth: 22 },
+          8: { halign: "center", cellWidth: 22 },
+          9: { halign: "center", cellWidth: 18 },
+          10: { halign: "center", cellWidth: 22 },
         },
         alternateRowStyles: { fillColor: [248, 250, 252] },
         margin: { top: 70, left: 14, right: 14 },
         didParseCell: (data) => {
-          if (data.column.index === 7 && data.section === "body") {
+          if (data.column.index === 9 && data.section === "body") {
             if (data.cell.text[0] === "Paid") {
               data.cell.styles.textColor = [16, 185, 129];
               data.cell.styles.fontStyle = "bold";
@@ -775,7 +1040,7 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
               data.cell.styles.fontStyle = "bold";
             }
           }
-          if (data.column.index === 6 && data.section === "body") {
+          if (data.column.index === 8 && data.section === "body") {
             const daysText = data.cell.text[0];
             if (daysText !== "N/A") {
               if (daysText === "Matured") {
@@ -825,9 +1090,12 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
   }, [
     filteredDeposits,
     selectedFund,
+    fundTypeFilter,
     statusFilter,
     maturityFilter,
+    gpOwnFundFilter,
     depositStatuses,
+    gpOwnFundMap,
     summary,
   ]);
 
@@ -917,7 +1185,7 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
               <Input
-                placeholder="Search agency, work name or NIT number..."
+                placeholder="Search agency, work name, activity code or NIT number..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10 h-10 bg-slate-50 border-slate-200 rounded-xl focus-visible:ring-orange-500 text-sm w-full"
@@ -940,9 +1208,9 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
               <SlidersHorizontal className="h-4 w-4 text-slate-400 shrink-0" />
 
               <Select value={selectedFund} onValueChange={setSelectedFund}>
-                <SelectTrigger className="w-[160px] h-10 border-slate-200 rounded-xl bg-slate-50 text-sm">
+                <SelectTrigger className="w-[150px] h-10 border-slate-200 rounded-xl bg-slate-50 text-sm">
                   <Layers className="h-3.5 w-3.5 mr-1.5 text-slate-400" />
-                  <SelectValue placeholder="Fund Type" />
+                  <SelectValue placeholder="Scheme" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Funds</SelectItem>
@@ -954,8 +1222,19 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
                 </SelectContent>
               </Select>
 
+              <Select value={fundTypeFilter} onValueChange={setFundTypeFilter}>
+                <SelectTrigger className="w-[135px] h-10 border-slate-200 rounded-xl bg-slate-50 text-sm">
+                  <SelectValue placeholder="Tied / Untied" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Types</SelectItem>
+                  <SelectItem value="tied">Tied</SelectItem>
+                  <SelectItem value="untied">Untied</SelectItem>
+                </SelectContent>
+              </Select>
+
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[140px] h-10 border-slate-200 rounded-xl bg-slate-50 text-sm">
+                <SelectTrigger className="w-[130px] h-10 border-slate-200 rounded-xl bg-slate-50 text-sm">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -967,7 +1246,7 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
 
               <Select value={maturityFilter} onValueChange={setMaturityFilter}>
                 <SelectTrigger
-                  className={`w-[160px] h-10 rounded-xl border text-sm ${
+                  className={`w-[150px] h-10 rounded-xl border text-sm ${
                     maturityFilter === "mature"
                       ? "border-rose-200 bg-rose-50 text-rose-700"
                       : maturityFilter === "unmature"
@@ -1012,13 +1291,29 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
                   </SelectItem>
                 </SelectContent>
               </Select>
+
+              <Select
+                value={gpOwnFundFilter}
+                onValueChange={setGpOwnFundFilter}
+              >
+                <SelectTrigger className="w-[165px] h-10 border-slate-200 rounded-xl bg-slate-50 text-sm">
+                  <SelectValue placeholder="GP Own Fund" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">GP Own Fund: All</SelectItem>
+                  <SelectItem value="yes">GP Own Fund: Yes</SelectItem>
+                  <SelectItem value="no">GP Own Fund: No</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
           {/* Active filter chips */}
           {(maturityFilter !== "all" ||
             statusFilter !== "unpaid" ||
-            selectedFund !== "all") && (
+            selectedFund !== "all" ||
+            fundTypeFilter !== "all" ||
+            gpOwnFundFilter !== "all") && (
             <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-slate-100">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 self-center">
                 Active:
@@ -1057,6 +1352,24 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
                   className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all"
                 >
                   {selectedFund}
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {fundTypeFilter !== "all" && (
+                <button
+                  onClick={() => setFundTypeFilter("all")}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-blue-100 text-blue-700 hover:bg-blue-200 transition-all"
+                >
+                  {fundTypeFilter === "tied" ? "Tied" : "Untied"}
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {gpOwnFundFilter !== "all" && (
+                <button
+                  onClick={() => setGpOwnFundFilter("all")}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-emerald-100 text-emerald-700 hover:bg-emerald-200 transition-all"
+                >
+                  GP Own Fund: {gpOwnFundFilter === "yes" ? "Yes" : "No"}
                   <X className="h-3 w-3" />
                 </button>
               )}
@@ -1138,8 +1451,10 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
                     onClick={() => {
                       setSearchQuery("");
                       setSelectedFund("all");
+                      setFundTypeFilter("all");
                       setStatusFilter("all");
                       setMaturityFilter("all");
+                      setGpOwnFundFilter("all");
                     }}
                     className="mt-4 text-orange-600 font-semibold"
                   >
@@ -1151,7 +1466,7 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
                   <Table>
                     <TableHeader className="bg-slate-50/90 border-b border-slate-200">
                       <TableRow className="hover:bg-transparent">
-                        <TableHead className="w-12 px-5 py-3.5">
+                        <TableHead className="w-10 px-4 py-3.5">
                           {!isAgency && (
                             <Checkbox
                               checked={
@@ -1165,25 +1480,31 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
                             />
                           )}
                         </TableHead>
-                        <TableHead className="px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 w-10">
+                        <TableHead className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 w-10">
                           #
                         </TableHead>
-                        <TableHead className="px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                          Agency / Work
+                        <TableHead className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                          Agency / Work / Activity Code
                         </TableHead>
-                        <TableHead className="px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                        <TableHead className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
                           NIT Details
                         </TableHead>
-                        <TableHead className="px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 text-right">
+                        <TableHead className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                          Fund Type
+                        </TableHead>
+                        <TableHead className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 text-right">
                           Amount
                         </TableHead>
-                        <TableHead className="px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                        <TableHead className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
                           Maturity
                         </TableHead>
-                        <TableHead className="px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                        <TableHead className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
                           Status
                         </TableHead>
-                        <TableHead className="px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 text-right">
+                        <TableHead className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                          Transfer to GP Own Fund
+                        </TableHead>
+                        <TableHead className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 text-right">
                           Actions
                         </TableHead>
                       </TableRow>
@@ -1197,6 +1518,14 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
                           selectedDeposits={selectedDeposits}
                           onToggleSelection={toggleDepositSelection}
                           depositStatuses={depositStatuses}
+                          transferToGpOwnFund={
+                            gpOwnFundMap[deposit.id] ??
+                            Boolean(deposit.transferToGpOwnFund)
+                          }
+                          isUpdatingGpOwnFund={updatingGpOwnFundIds.has(
+                            deposit.id,
+                          )}
+                          onToggleGpOwnFund={handleToggleGpOwnFund}
                           onViewDetails={openWorkDetails}
                         />
                       ))}
@@ -1214,6 +1543,12 @@ export function SecurityDepositsPage({ deposits }: SecurityDepositsPageProps) {
         deposit={selectedWorkDeposit}
         open={workDialogOpen}
         onClose={closeWorkDetails}
+        transferToGpOwnFund={
+          selectedWorkDeposit
+            ? (gpOwnFundMap[selectedWorkDeposit.id] ??
+              Boolean(selectedWorkDeposit.transferToGpOwnFund))
+            : false
+        }
       />
     </div>
   );

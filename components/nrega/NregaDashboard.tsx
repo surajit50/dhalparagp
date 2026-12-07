@@ -54,13 +54,13 @@ export default function NregaDashboard({ stats, recentWorks }: DashboardProps) {
     ) : 0;
 
   const statCards = [
-    { label: "Total Works", value: stats.total, icon: FolderOpen, color: "text-blue-600", bg: "bg-gradient-to-br from-blue-50 to-blue-100/50", ring: "ring-blue-200/50" },
-    { label: "Draft", value: stats.draft, icon: FileText, color: "text-slate-600", bg: "bg-gradient-to-br from-slate-50 to-slate-100/50", ring: "ring-slate-200/50" },
-    { label: "Approved", value: stats.approved, icon: CheckCircle, color: "text-indigo-600", bg: "bg-gradient-to-br from-indigo-50 to-indigo-100/50", ring: "ring-indigo-200/50" },
-    { label: "Ongoing", value: stats.ongoing, icon: Hammer, color: "text-amber-600", bg: "bg-gradient-to-br from-amber-50 to-amber-100/50", ring: "ring-amber-200/50" },
-    { label: "Completed", value: stats.completed, icon: CheckCircle, color: "text-green-600", bg: "bg-gradient-to-br from-green-50 to-green-100/50", ring: "ring-green-200/50" },
-    { label: "Certs Generated", value: stats.certificatesGenerated, icon: FileText, color: "text-emerald-600", bg: "bg-gradient-to-br from-emerald-50 to-emerald-100/50", ring: "ring-emerald-200/50" },
-    { label: "Certs Pending", value: stats.certificatesPending, icon: AlertCircle, color: "text-rose-600", bg: "bg-gradient-to-br from-rose-50 to-rose-100/50", ring: "ring-rose-200/50" },
+    { label: "Total Works", value: stats.total, href: "/employeedashboard/nrega/works", icon: FolderOpen, color: "text-blue-600", bg: "bg-gradient-to-br from-blue-50 to-blue-100/50", ring: "ring-blue-200/50" },
+    { label: "Draft", value: stats.draft, href: "/employeedashboard/nrega/works?status=DRAFT", icon: FileText, color: "text-slate-600", bg: "bg-gradient-to-br from-slate-50 to-slate-100/50", ring: "ring-slate-200/50" },
+    { label: "Approved", value: stats.approved, href: "/employeedashboard/nrega/works?status=APPROVED", icon: CheckCircle, color: "text-indigo-600", bg: "bg-gradient-to-br from-indigo-50 to-indigo-100/50", ring: "ring-indigo-200/50" },
+    { label: "Ongoing", value: stats.ongoing, href: "/employeedashboard/nrega/works?status=ONGOING", icon: Hammer, color: "text-amber-600", bg: "bg-gradient-to-br from-amber-50 to-amber-100/50", ring: "ring-amber-200/50" },
+    { label: "Completed", value: stats.completed, href: "/employeedashboard/nrega/works?status=COMPLETED", icon: CheckCircle, color: "text-green-600", bg: "bg-gradient-to-br from-green-50 to-green-100/50", ring: "ring-green-200/50" },
+    { label: "Certs Generated", value: stats.certificatesGenerated, href: "/employeedashboard/nrega/works", icon: FileText, color: "text-emerald-600", bg: "bg-gradient-to-br from-emerald-50 to-emerald-100/50", ring: "ring-emerald-200/50" },
+    { label: "Certs Pending", value: stats.certificatesPending, href: "/employeedashboard/nrega/works", icon: AlertCircle, color: "text-rose-600", bg: "bg-gradient-to-br from-rose-50 to-rose-100/50", ring: "ring-rose-200/50" },
   ];
 
   return (
@@ -86,23 +86,24 @@ export default function NregaDashboard({ stats, recentWorks }: DashboardProps) {
       {/* Stat Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
         {statCards.map((card) => (
-          <Card
-            key={card.label}
-            className={cn(
-              "hover:shadow-md transition-all hover:-translate-y-0.5 duration-200 ring-1 ring-transparent hover:shadow-lg/40",
-              card.ring
-            )}
-          >
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between mb-2">
-                <div className={cn("inline-flex items-center justify-center p-2 rounded-lg ring-1", card.bg, card.ring)}>
-                  <card.icon className={cn("h-5 w-5", card.color)} />
+          <Link key={card.label} href={card.href} className="block">
+            <Card
+              className={cn(
+                "h-full hover:shadow-md transition-all hover:-translate-y-0.5 duration-200 ring-1 ring-transparent cursor-pointer",
+                card.ring
+              )}
+            >
+              <CardContent className="p-4">
+                <div className="flex items-start justify-between mb-2">
+                  <div className={cn("inline-flex items-center justify-center p-2 rounded-lg ring-1", card.bg, card.ring)}>
+                    <card.icon className={cn("h-5 w-5", card.color)} />
+                  </div>
                 </div>
-              </div>
-              <p className="text-2xl font-bold tracking-tight tabular-nums">{card.value}</p>
-              <p className="text-xs text-muted-foreground mt-1 font-medium">{card.label}</p>
-            </CardContent>
-          </Card>
+                <p className="text-2xl font-bold tracking-tight tabular-nums">{card.value}</p>
+                <p className="text-xs text-muted-foreground mt-1 font-medium">{card.label}</p>
+              </CardContent>
+            </Card>
+          </Link>
         ))}
       </div>
 

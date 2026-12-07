@@ -13,42 +13,32 @@ import { Badge } from "@/components/ui/badge";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useDebounce } from "@/hooks/use-debounce";
-import { Search, X, Filter, Download } from "lucide-react";
-import { WORK_STATUS_OPTIONS } from "@/lib/utils/nrega";
+import { Search, X, Filter, Download, FileSpreadsheet, Loader2 } from "lucide-react";
+import { WORK_STATUS_OPTIONS, nregaWorkToCsvRow } from "@/lib/utils/nrega";
+import { downloadCsv } from "@/lib/utils";
+import { exportWorksToExcel } from "@/lib/utils/nrega-excel";
+import { fetchNregaWorks } from "@/action/nrega/work-actions";
+import { toast } from "sonner";
 
 interface WorksFilterBarProps {
   financialYears: string[];
   gramSansads?: string[];
   csvRows?: Record<string, string | number>[];
   csvFilename?: string;
+  totalCount?: number;
 }
 
-export function WorksFilterBar({ financialYears, gramSansads = [], csvRows, csvFilename = "nrega-works" }: WorksFilterBarProps) {
+export function WorksFilterBar({
+  financialYears,
+  gramSansads = [],
+  csvRows,
+  csvFilename = "nrega-works",
+  totalCount,
+}: WorksFilterBarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const cancelledRef = useRef(false);
-
-  const handleCsvExport = () => {
-    if (!csvRows || csvRows.length === 0) return;
-    const headers = Object.keys(csvRows[0]);
-    const lines = [
-      headers.map((h) => `"${h}"`).join(","),
-      ...csvRows.map((row) =>
-        headers.map((h) => {
-          const val = row[h] ?? "";
-          return `"${String(val).replace(/"/g, '""')}"`;
-        }).join(",")
-      ),
-    ];
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${csvFilename}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const [isExporting, setIsExporting] = useState(false);
 
   const [search, setSearch] = useState(searchParams.get("search") || "");
   const [fy, setFy] = useState(searchParams.get("fy") || "all");
@@ -56,11 +46,55 @@ export function WorksFilterBar({ financialYears, gramSansads = [], csvRows, csvF
   const [gs, setGs] = useState(searchParams.get("gs") || "all");
 
   const debouncedSearch = useDebounce(search, 400);
+  const lastPushedSearchRef = useRef(searchParams.get("search") || "");
+
+  const getExportRows = async (): Promise<Record<string, string | number>[]> => {
+    if (totalCount && csvRows && totalCount > csvRows.length) {
+      const allResult = await fetchNregaWorks(
+        1,
+        Math.min(totalCount, 5000),
+        searchParams.get("search") || "",
+        searchParams.get("fy") || "",
+        searchParams.get("status") || "",
+        searchParams.get("gs") || ""
+      );
+      return allResult.works.map(nregaWorkToCsvRow);
+    }
+    return csvRows ?? [];
+  };
+
+  const handleCsvExport = async () => {
+    setIsExporting(true);
+    try {
+      const rows = await getExportRows();
+      if (rows.length === 0) return;
+      downloadCsv(rows, csvFilename);
+      toast.success(`Exported ${rows.length} work(s) to CSV`);
+    } catch {
+      toast.error("Failed to export CSV");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExcelExport = async () => {
+    setIsExporting(true);
+    try {
+      const rows = await getExportRows();
+      if (rows.length === 0) return;
+      exportWorksToExcel(rows, csvFilename);
+      toast.success(`Exported ${rows.length} work(s) to Excel`);
+    } catch {
+      toast.error("Failed to export Excel");
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const createQueryString = useCallback(
     (paramsToUpdate: Record<string, string | null>) => {
       const params = new URLSearchParams(searchParams.toString());
-      
+
       for (const [key, value] of Object.entries(paramsToUpdate)) {
         if (value === null || value === "all" || value === "") {
           params.delete(key);
@@ -68,48 +102,46 @@ export function WorksFilterBar({ financialYears, gramSansads = [], csvRows, csvF
           params.set(key, value);
         }
       }
-      
+
       if (!paramsToUpdate.page) {
         params.delete("page");
       }
-      
+
       return params.toString();
     },
     [searchParams]
   );
 
-  // Cancelled-flag guard for navigation effect
+  // Only navigate when debouncedSearch actually changes from the last synced search value
+  // (avoids stripping ?page=N when pagination changes searchParams).
   useEffect(() => {
-    cancelledRef.current = false;
+    if (debouncedSearch === lastPushedSearchRef.current) return;
+    lastPushedSearchRef.current = debouncedSearch;
     const queryString = createQueryString({ search: debouncedSearch });
-    if (!cancelledRef.current) {
-      router.push(`${pathname}?${queryString}`, { scroll: false });
-    }
-    return () => {
-      cancelledRef.current = true;
-    };
+    router.push(queryString ? `${pathname}?${queryString}` : pathname, { scroll: false });
   }, [debouncedSearch, pathname, router, createQueryString]);
 
   const handleFyChange = (value: string) => {
     setFy(value);
     const queryString = createQueryString({ fy: value });
-    router.push(`${pathname}?${queryString}`, { scroll: false });
+    router.push(queryString ? `${pathname}?${queryString}` : pathname, { scroll: false });
   };
 
   const handleStatusChange = (value: string) => {
     setStatus(value);
     const queryString = createQueryString({ status: value });
-    router.push(`${pathname}?${queryString}`, { scroll: false });
+    router.push(queryString ? `${pathname}?${queryString}` : pathname, { scroll: false });
   };
 
   const handleGsChange = (value: string) => {
     setGs(value);
     const queryString = createQueryString({ gs: value });
-    router.push(`${pathname}?${queryString}`, { scroll: false });
+    router.push(queryString ? `${pathname}?${queryString}` : pathname, { scroll: false });
   };
 
   const clearFilters = () => {
     setSearch("");
+    lastPushedSearchRef.current = "";
     setFy("all");
     setStatus("all");
     setGs("all");
@@ -211,15 +243,32 @@ export function WorksFilterBar({ financialYears, gramSansads = [], csvRows, csvF
         )}
 
         {csvRows && csvRows.length > 0 && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleCsvExport}
-            className="h-9 px-3 gap-1.5 ml-auto"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </Button>
+          <div className="flex items-center gap-2 ml-auto">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExcelExport}
+              disabled={isExporting}
+              className="h-9 px-3 gap-1.5"
+            >
+              {isExporting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+              )}
+              Export Excel
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCsvExport}
+              disabled={isExporting}
+              className="h-9 px-3 gap-1.5"
+            >
+              <Download className="h-3.5 w-3.5" />
+              CSV
+            </Button>
+          </div>
         )}
       </div>
     </div>

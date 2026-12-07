@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition, useEffect, useRef } from "react";
+import React, { useState, useTransition, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { nregaWorkSchema, type NregaWorkFormValues } from "@/schema/nrega";
@@ -105,14 +105,18 @@ export default function WorkForm({ initialData, masterData = {}, mode = "create"
   // Sync totalEstimatedCost when convergence shares change via input blur
   const onFinancialBlur = () => recalcFinancials();
 
-  // Cancelled-flag guard pattern for any future async useEffects
-  useEffect(() => {
-    let cancelled = false;
-    // Future async operations here should check `cancelled` before setState
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const onInvalid = (formErrors: Record<string, any>) => {
+    const firstErrorKey = Object.keys(formErrors)[0];
+    const stepIdx = Object.entries(WORK_FORM_STEP_FIELDS).find(([, fields]) =>
+      fields.includes(firstErrorKey)
+    )?.[0];
+    if (stepIdx !== undefined) {
+      setStep(Number(stepIdx));
+    }
+    const firstMsg = formErrors[firstErrorKey]?.message || "Please check required fields";
+    toast.error(firstMsg);
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const onSubmit = (data: NregaWorkFormValues) => {
     startTransition(async () => {
@@ -167,7 +171,7 @@ export default function WorkForm({ initialData, masterData = {}, mode = "create"
   };
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-6">
       {/* Step Indicator */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-thin">
         {WORK_FORM_STEPS.map((label, i) => (
@@ -212,20 +216,13 @@ export default function WorkForm({ initialData, masterData = {}, mode = "create"
                   <Label htmlFor="financialYear">Financial Year *</Label>
                   <Select
                     value={watch("financialYear")}
-                    onValueChange={(v) => setValue("financialYear", v)}
+                    onValueChange={(v) => setValue("financialYear", v, { shouldDirty: true })}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select FY" />
                     </SelectTrigger>
                     <SelectContent>
-                      {(getMasterOptions("FINANCIAL_YEAR").length > 0
-                        ? getMasterOptions("FINANCIAL_YEAR")
-                        : [
-                            { value: "2024-2025", label: "2024-2025" },
-                            { value: "2025-2026", label: "2025-2026" },
-                            { value: "2026-2027", label: "2026-2027" },
-                          ]
-                      ).map((fy) => (
+                      {getMasterOptions(masterData, "FINANCIAL_YEAR", DEFAULT_FINANCIAL_YEAR_OPTIONS).map((fy) => (
                         <SelectItem key={fy.value} value={fy.value}>
                           {fy.label}
                         </SelectItem>
@@ -238,12 +235,12 @@ export default function WorkForm({ initialData, masterData = {}, mode = "create"
                 </div>
                 <div>
                   <Label htmlFor="scheme">Scheme</Label>
-                  <Input {...register("scheme")} defaultValue="VB-GRAMG" />
+                  <Input id="scheme" {...register("scheme")} />
                 </div>
               </div>
               <div>
                 <Label htmlFor="workName">Name of Proposed Work *</Label>
-                <Input {...register("workName")} placeholder="e.g. Construction of Farm Pond at..." />
+                <Input id="workName" {...register("workName")} placeholder="e.g. Construction of Farm Pond at..." />
                 {errors.workName && (
                   <p className="text-xs text-red-500 mt-1">{errors.workName.message}</p>
                 )}
@@ -253,20 +250,13 @@ export default function WorkForm({ initialData, masterData = {}, mode = "create"
                   <Label>Nature of Work</Label>
                   <Select
                     value={watch("natureOfWork") || ""}
-                    onValueChange={(v) => setValue("natureOfWork", v)}
+                    onValueChange={(v) => setValue("natureOfWork", v, { shouldDirty: true })}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select" />
                     </SelectTrigger>
                     <SelectContent>
-                      {(getMasterOptions("NATURE_OF_WORK").length > 0
-                        ? getMasterOptions("NATURE_OF_WORK")
-                        : [
-                            { value: "New Construction", label: "New Construction" },
-                            { value: "Renovation / Repair", label: "Renovation / Repair" },
-                            { value: "Maintenance", label: "Maintenance" },
-                          ]
-                      ).map((opt) => (
+                      {getMasterOptions(masterData, "NATURE_OF_WORK", DEFAULT_NATURE_OF_WORK_OPTIONS).map((opt) => (
                         <SelectItem key={opt.value} value={opt.label}>
                           {opt.label}
                         </SelectItem>
@@ -278,21 +268,13 @@ export default function WorkForm({ initialData, masterData = {}, mode = "create"
                   <Label>Master Category</Label>
                   <Select
                     value={watch("masterCategory") || ""}
-                    onValueChange={(v) => setValue("masterCategory", v)}
+                    onValueChange={(v) => setValue("masterCategory", v, { shouldDirty: true })}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select" />
                     </SelectTrigger>
                     <SelectContent>
-                      {(getMasterOptions("CATEGORY").length > 0
-                        ? getMasterOptions("CATEGORY")
-                        : [
-                            { value: "Rural Connectivity", label: "Rural Connectivity" },
-                            { value: "Water Conservation & Water Harvesting", label: "Water Conservation & Water Harvesting" },
-                            { value: "Land Development", label: "Land Development" },
-                            { value: "IBS - Agriculture & Allied", label: "IBS - Agriculture & Allied" },
-                          ]
-                      ).map((opt) => (
+                      {getMasterOptions(masterData, "CATEGORY", DEFAULT_MASTER_CATEGORY_OPTIONS).map((opt) => (
                         <SelectItem key={opt.value} value={opt.label}>
                           {opt.label}
                         </SelectItem>
@@ -306,20 +288,13 @@ export default function WorkForm({ initialData, masterData = {}, mode = "create"
                   <Label>Sub Category</Label>
                   <Select
                     value={watch("subCategory") || ""}
-                    onValueChange={(v) => setValue("subCategory", v)}
+                    onValueChange={(v) => setValue("subCategory", v, { shouldDirty: true })}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select" />
                     </SelectTrigger>
                     <SelectContent>
-                      {(getMasterOptions("SUB_CATEGORY").length > 0
-                        ? getMasterOptions("SUB_CATEGORY")
-                        : [
-                            { value: "Farm Pond", label: "Farm Pond" },
-                            { value: "Road Construction", label: "Road Construction" },
-                            { value: "Check Dam", label: "Check Dam" },
-                          ]
-                      ).map((opt) => (
+                      {getMasterOptions(masterData, "SUB_CATEGORY", DEFAULT_SUB_CATEGORY_OPTIONS).map((opt) => (
                         <SelectItem key={opt.value} value={opt.label}>
                           {opt.label}
                         </SelectItem>

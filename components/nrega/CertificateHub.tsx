@@ -25,6 +25,7 @@ import {
   calculateCertificateProgress,
 } from "@/lib/utils/nrega";
 import { CERTIFICATE_STATUS_CONFIG } from "@/lib/utils/nrega-ui";
+import { ExportAllCertificatesButton } from "./ExportAllCertificatesButton";
 
 interface CertificateInfo {
   certificateNumber: number;
@@ -37,6 +38,7 @@ interface CertificateHubProps {
   workDbId: string;
   workName: string;
   certificates: CertificateInfo[];
+  totalTemplates?: number;
 }
 
 export default function CertificateHub({
@@ -44,6 +46,7 @@ export default function CertificateHub({
   workDbId,
   workName,
   certificates,
+  totalTemplates = 8,
 }: CertificateHubProps) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
@@ -72,16 +75,26 @@ export default function CertificateHub({
             Work: {workName} ({workId})
           </p>
         </div>
-        {certificates.length < 8 && (
-          <Button onClick={handleInitialize} disabled={isPending} className="gap-2">
-            {isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCw className="h-4 w-4" />
-            )}
-            {certificates.length === 0 ? "Initialize Certificates" : "Add Missing Certificates"}
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {certificates.length > 0 && (
+            <ExportAllCertificatesButton
+              workDbId={workDbId}
+              label="Export All (Excel)"
+              variant="outline"
+              size="default"
+            />
+          )}
+          {certificates.length < totalTemplates && (
+            <Button onClick={handleInitialize} disabled={isPending} className="gap-2">
+              {isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              {certificates.length === 0 ? "Initialize Certificates" : "Add Missing Certificates"}
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Summary Bar */}
@@ -163,7 +176,7 @@ export default function CertificateHub({
             </div>
             <h3 className="text-lg font-semibold mb-1">No certificates initialized yet</h3>
             <p className="text-sm text-muted-foreground max-w-md mx-auto">
-              Click &quot;Initialize Certificates&quot; to create all 8 certificate records from the templates with auto-detected applicability.
+              Click &quot;Initialize Certificates&quot; to create all {totalTemplates} certificate records from the templates with auto-detected applicability.
             </p>
           </CardContent>
         </Card>
@@ -275,7 +288,7 @@ export default function CertificateHub({
                       {isDone
                         ? toTitleCase(cert.status as string)
                         : isNA
-                        ? ""
+                        ? "N/A"
                         : "Pending"}
                     </span>
                   </div>

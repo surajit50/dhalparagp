@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,14 +17,27 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { FileText, Eye, Edit, Copy, FolderOpen } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { FileText, Eye, Edit, Copy, Trash2, FolderOpen, Loader2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { cn, formatCurrency } from "@/lib/utils";
 import {
   WORK_STATUS_COLORS,
   WORK_STATUS_ICONS,
   calculateCertificateProgress,
 } from "@/lib/utils/nrega";
+import { duplicateNregaWork, deleteNregaWork } from "@/action/nrega/work-actions";
 
 type WorkWithCertificates = {
   id: string;
@@ -43,6 +57,56 @@ interface WorksTableProps {
 }
 
 export function WorksTable({ works, onDuplicate }: WorksTableProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [pendingWorkId, setPendingWorkId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<WorkWithCertificates | null>(null);
+
+  const handleDuplicate = (id: string) => {
+    if (onDuplicate) {
+      onDuplicate(id);
+      return;
+    }
+    setPendingWorkId(id);
+    startTransition(async () => {
+      try {
+        const result = await duplicateNregaWork(id);
+        if (result.success) {
+          toast.success(result.message);
+          router.refresh();
+        } else {
+          toast.error(result.message);
+        }
+      } catch {
+        toast.error("Failed to duplicate work");
+      } finally {
+        setPendingWorkId(null);
+      }
+    });
+  };
+
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
+    setPendingWorkId(id);
+    startTransition(async () => {
+      try {
+        const result = await deleteNregaWork(id);
+        if (result.success) {
+          toast.success(result.message);
+          setDeleteTarget(null);
+          router.refresh();
+        } else {
+          toast.error(result.message);
+        }
+      } catch {
+        toast.error("Failed to delete work");
+      } finally {
+        setPendingWorkId(null);
+      }
+    });
+  };
+
   if (works.length === 0) {
     return (
       <div className="text-center py-16 text-muted-foreground bg-muted/20 rounded-lg border-2 border-dashed border-muted/60">
@@ -206,21 +270,39 @@ export function WorksTable({ works, onDuplicate }: WorksTableProps) {
                           <TooltipContent side="bottom">Certificates</TooltipContent>
                         </Tooltip>
 
-                        {onDuplicate && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 hover:bg-purple-100 hover:text-purple-700"
-                                onClick={() => onDuplicate(work.id)}
-                              >
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 hover:bg-purple-100 hover:text-purple-700"
+                              onClick={() => handleDuplicate(work.id)}
+                              disabled={isPending && pendingWorkId === work.id}
+                            >
+                              {isPending && pendingWorkId === work.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
                                 <Copy className="h-4 w-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">Duplicate</TooltipContent>
-                          </Tooltip>
-                        )}
+                              )}
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="bottom">Duplicate Work</TooltipContent>
+                        </Tooltip>
+
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 hover:bg-red-100 hover:text-red-700"
+                              onClick={() => setDeleteTarget(work)}
+                              disabled={isPending && pendingWorkId === work.id}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="bottom">Delete Work</TooltipContent>
+                        </Tooltip>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -230,6 +312,38 @@ export function WorksTable({ works, onDuplicate }: WorksTableProps) {
           </Table>
         </div>
       </div>
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete NREGA Work?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete{" "}
+              <span className="font-semibold text-foreground">
+                {deleteTarget?.workName}
+              </span>{" "}
+              ({deleteTarget?.workId}) along with all its certificates and
+              verification records. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDelete}
+              disabled={isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </TooltipProvider>
   );
 }

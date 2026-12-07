@@ -751,17 +751,18 @@ enum SecrutityDepositStatus {
 }
 
 model SecrutityDeposit {
-  id                 String                 @id @default(auto()) @map("_id") @db.ObjectId
-  securityDepositAmt Int
-  maturityDate       DateTime?
-  PaymentDetails     PaymentDetails[]
-  paymentMethod      PaymentMethod?
-  chequeNumber       String?
-  chequeDate         DateTime?
-  paymentDate        DateTime?
-  transactionID      String?
-  paymentstatus      SecrutityDepositStatus @default(unpaid)
-  createdAt          DateTime?              @default(now())
+  id                  String                 @id @default(auto()) @map("_id") @db.ObjectId
+  securityDepositAmt  Int
+  maturityDate        DateTime?
+  PaymentDetails      PaymentDetails[]
+  paymentMethod       PaymentMethod?
+  chequeNumber        String?
+  chequeDate          DateTime?
+  paymentDate         DateTime?
+  transactionID       String?
+  paymentstatus       SecrutityDepositStatus @default(unpaid)
+  transferToGpOwnFund Boolean?               @default(false)
+  createdAt           DateTime?              @default(now())
 }
 
 enum PaymentMethod {
@@ -4933,4 +4934,195 @@ model NregaAuditLog {
   @@index([workId])
   @@index([action])
   @@map("nrega_audit_logs")
+}
+
+// ===================================================
+// --- BURIAL & CREMATION CERTIFICATE MANAGEMENT ---
+// ===================================================
+
+enum DisposalPlaceType {
+  SAMSAN
+  KABARSTHAN
+}
+
+enum BurialCremationCertificateType {
+  CREMATION
+  BURIAL
+}
+
+enum DeceasedGender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum BurialCremationApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  ISSUED
+  CANCELLED
+}
+
+enum IssuedCertificateStatus {
+  ISSUED
+  REISSUED
+  CANCELLED
+}
+
+model DisposalPlace {
+  id             String                 @id @default(auto()) @map("_id") @db.ObjectId
+  placeName      String
+  placeType      DisposalPlaceType
+  villageOrMouza String
+  gramSansad     String
+  address        String
+  landmark       String?
+  isActive       Boolean                @default(true)
+  remarks        String?
+  normalizedKey  String                 @unique
+  createdById    String?                @db.ObjectId
+  updatedById    String?                @db.ObjectId
+  registrations  DeceasedRegistration[]
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@index([placeType, isActive])
+  @@index([villageOrMouza])
+  @@map("disposal_places")
+}
+
+model DeceasedRegistration {
+  id                        String                           @id @default(auto()) @map("_id") @db.ObjectId
+  registrationNo            String                           @unique
+  deceasedName              String
+  fatherOrHusbandName       String
+  motherName                String?
+  gender                    DeceasedGender
+  ageAtDeath                Int
+  ageUnit                   String                           @default("YEARS")
+  dateOfDeath               DateTime
+  timeOfDeath               String?
+  permanentAddress          String
+  village                   String
+  postOffice                String
+  policeStation             String
+  district                  String
+  state                     String                           @default("West Bengal")
+  aadhaarNumber             String?
+  informantName             String
+  relationshipWithDeceased  String
+  applicantMobile           String
+  placeType                 BurialCremationCertificateType
+  disposalPlaceId           String                           @db.ObjectId
+  disposalPlace             DisposalPlace                    @relation(fields: [disposalPlaceId], references: [id])
+  disposalPlaceNameSnapshot String
+  disposalPlaceTypeSnapshot DisposalPlaceType
+  dateOfDisposal            DateTime
+  remarks                   String?
+  supportingDocuments       Json?
+  status                    BurialCremationApplicationStatus @default(PENDING)
+  approvedById              String?                          @db.ObjectId
+  approvedByName            String?
+  approvedAt                DateTime?
+  approvalRemarks           String?
+  rejectionReason           String?
+  rejectedById              String?                          @db.ObjectId
+  rejectedByName            String?
+  rejectedAt                DateTime?
+  createdById               String?                          @db.ObjectId
+  createdByName             String?
+  updatedById               String?                          @db.ObjectId
+  certificates              BurialCremationCertificate[]
+  auditLogs                 BurialCremationAuditLog[]
+  createdAt                 DateTime                         @default(now())
+  updatedAt                 DateTime                         @updatedAt
+
+  @@index([status])
+  @@index([placeType])
+  @@index([village])
+  @@index([disposalPlaceId])
+  @@index([dateOfDeath])
+  @@index([dateOfDisposal])
+  @@index([createdAt])
+  @@map("deceased_registrations")
+}
+
+model BurialCremationCertificate {
+  id                          String                       @id @default(auto()) @map("_id") @db.ObjectId
+  certificateNo               String                       @unique
+  verificationCode            String                       @unique
+  certificateType             BurialCremationCertificateType
+  registrationId              String                       @db.ObjectId
+  registration                DeceasedRegistration         @relation(fields: [registrationId], references: [id])
+  registrationNo              String
+  deceasedName                String
+  fatherOrHusbandName         String
+  ageDisplay                  String
+  gender                      DeceasedGender
+  dateOfDeath                 DateTime
+  dateOfDisposal              DateTime
+  disposalPlaceName           String
+  villageOrAddress            String
+  informantName               String
+  gpName                      String
+  gpAddress                   String
+  issueDate                   DateTime                     @default(now())
+  issuePlace                  String                       @default("Dhalpara")
+  issuingAuthorityName        String
+  issuingAuthorityDesignation String                       @default("Pradhan / Authorized Officer")
+  issuedById                  String?                      @db.ObjectId
+  status                      IssuedCertificateStatus      @default(ISSUED)
+  reissueCount                Int                          @default(0)
+  isReissue                   Boolean                      @default(false)
+  previousCertificateId       String?                      @db.ObjectId
+  previousCertificateNo       String?
+  reissueReason               String?
+  reprintCount                Int                          @default(0)
+  lastReprintedAt             DateTime?
+  cancellationReason          String?
+  cancelledAt                 DateTime?
+  cancelledById               String?                      @db.ObjectId
+  cancelledByName             String?
+  editReason                  String?
+  lastEditedAt                DateTime?
+  lastEditedById              String?                      @db.ObjectId
+  createdAt                   DateTime                     @default(now())
+  updatedAt                   DateTime                     @updatedAt
+
+  @@index([registrationId])
+  @@index([certificateType, status])
+  @@index([issueDate])
+  @@map("burial_cremation_certificates")
+}
+
+model BurialCremationAuditLog {
+  id              String                @id @default(auto()) @map("_id") @db.ObjectId
+  action          String
+  entityType      String
+  entityId        String
+  registrationId  String?               @db.ObjectId
+  registration    DeceasedRegistration? @relation(fields: [registrationId], references: [id])
+  referenceNo     String?
+  details         String
+  metadata        Json?
+  performedById   String?               @db.ObjectId
+  performedByName String?
+  performedByRole String?
+  createdAt       DateTime              @default(now())
+
+  @@index([entityType, entityId])
+  @@index([registrationId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("burial_cremation_audit_logs")
+}
+
+model BurialCremationCounter {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  key       String   @unique
+  seq       Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@map("burial_cremation_counters")
 }

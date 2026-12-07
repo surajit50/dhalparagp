@@ -53,6 +53,56 @@ export default function CertificatePreview({
   // Certificate-specific additional content
   const renderCertificateSpecific = () => {
     switch (certNum) {
+      case 2:
+        return (
+          <div className="mb-6">
+            <h3 className="text-sm font-bold mb-2 uppercase print:text-black">
+              Gram Sabha Approval Details
+            </h3>
+            <table className="w-full border-collapse border border-gray-800 text-sm print:text-black">
+              <tbody>
+                <tr>
+                  <td className="border border-gray-800 px-3 py-1.5 font-medium w-[40%]">
+                    Gram Sabha Approval Date
+                  </td>
+                  <td className="border border-gray-800 px-3 py-1.5">
+                    {work.gramSabhaApprovalDate ? formatDate(work.gramSabhaApprovalDate) : "N/A"}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        );
+
+      case 3:
+        return (
+          <div className="mb-6">
+            <h3 className="text-sm font-bold mb-2 uppercase print:text-black">
+              Administrative Approval Details
+            </h3>
+            <table className="w-full border-collapse border border-gray-800 text-sm print:text-black">
+              <tbody>
+                <tr>
+                  <td className="border border-gray-800 px-3 py-1.5 font-medium w-[40%]">
+                    Admin Approval Number
+                  </td>
+                  <td className="border border-gray-800 px-3 py-1.5">
+                    {work.adminApprovalNumber || "N/A"}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-gray-800 px-3 py-1.5 font-medium">
+                    Admin Approval Date
+                  </td>
+                  <td className="border border-gray-800 px-3 py-1.5">
+                    {work.adminApprovalDate ? formatDate(work.adminApprovalDate) : "N/A"}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        );
+
       case 4:
         return (
           <div className="mb-6">
@@ -136,6 +186,35 @@ export default function CertificatePreview({
           return renderNotApplicableBanner("Non-Convergence Work");
         }
         return null;
+
+      case 8:
+        return (
+          <div className="mb-6">
+            <h3 className="text-sm font-bold mb-2 uppercase print:text-black">
+              Technical Sanction Details
+            </h3>
+            <table className="w-full border-collapse border border-gray-800 text-sm print:text-black">
+              <tbody>
+                <tr>
+                  <td className="border border-gray-800 px-3 py-1.5 font-medium w-[40%]">
+                    Technical Sanction Number
+                  </td>
+                  <td className="border border-gray-800 px-3 py-1.5">
+                    {work.technicalSanctionNumber || "N/A"}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-gray-800 px-3 py-1.5 font-medium">
+                    Technical Sanction Date
+                  </td>
+                  <td className="border border-gray-800 px-3 py-1.5">
+                    {work.technicalSanctionDate ? formatDate(work.technicalSanctionDate) : "N/A"}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        );
 
       default:
         return null;

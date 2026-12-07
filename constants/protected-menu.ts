@@ -200,6 +200,13 @@ const certificateManagementItems = (baseUrl: string): MenuItemProps[] => [
     createMenuItem("Manage Applications", ["admin"], `${baseUrl}/manage-digital-certificate`, FaChevronCircleRight, COLORS.blue),
     createMenuItem("New Application", ["admin"], `${baseUrl}/manage-digital-certificate/new`, FaChevronCircleRight, COLORS.green),
   ]),
+  createMenuItem("Burial & Cremation", ["admin"], undefined, FaRegFileAlt, COLORS.orange, [
+    createMenuItem("Dashboard & Records", ["admin"], `${baseUrl}/burial-cremation`, FaChevronCircleRight, COLORS.blue),
+    createMenuItem("Deceased Registration", ["admin"], `${baseUrl}/burial-cremation/register`, FaChevronCircleRight, COLORS.green),
+    createMenuItem("Samsan & Kabarsthan Master", ["admin"], `${baseUrl}/burial-cremation/places`, FaChevronCircleRight, COLORS.orange),
+    createMenuItem("Reports & Register", ["admin"], `${baseUrl}/burial-cremation/reports`, FaChevronCircleRight, COLORS.purple),
+    createMenuItem("Audit Logs", ["admin"], `${baseUrl}/burial-cremation/audit-logs`, FaChevronCircleRight, COLORS.red),
+  ]),
 ];
 
 
@@ -562,6 +569,11 @@ export const employeeMenuItems: MenuItemProps[] = [
     createMenuItem("Linkage Certificate", ["staff"], undefined, FaRegFileAlt, COLORS.blue, [
       createMenuItem("Application Processing", ["staff"], `${BASE_URLS.staff}/linkage/process`, FaChevronCircleRight, COLORS.blue),
       createMenuItem("Ownership Verification", ["staff"], `${BASE_URLS.staff}/linkage/verify`, FaChevronCircleRight, COLORS.green),
+    ]),
+    createMenuItem("Burial & Cremation", ["staff"], undefined, FaRegFileAlt, COLORS.orange, [
+      createMenuItem("Dashboard & Records", ["staff"], `${BASE_URLS.staff}/burial-cremation`, FaChevronCircleRight, COLORS.blue),
+      createMenuItem("Deceased Registration", ["staff"], `${BASE_URLS.staff}/burial-cremation/register`, FaChevronCircleRight, COLORS.green),
+      createMenuItem("Reports & Register", ["staff"], `${BASE_URLS.staff}/burial-cremation/reports`, FaChevronCircleRight, COLORS.purple),
     ]),
     createMenuItem("Bulk Processing", ["staff"], `${BASE_URLS.staff}/certificates/bulk`, HiDocumentDuplicate, COLORS.cyan),
     createMenuItem("Certificate Status", ["staff"], `${BASE_URLS.staff}/certificates/status`, MdAssessment, COLORS.purple),

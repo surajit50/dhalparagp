@@ -96,3 +96,45 @@ export async function updateDepositStatus(params: UpdateDepositParams) {
     };
   }
 }
+
+const transferToGpOwnFundSchema = z.object({
+  depositId: z.string().min(1, "Invalid deposit ID"),
+  transferToGpOwnFund: z.boolean(),
+});
+
+export async function updateTransferToGpOwnFund(params: {
+  depositId: string;
+  transferToGpOwnFund: boolean;
+}) {
+  try {
+    const validated = transferToGpOwnFundSchema.parse(params);
+
+    await db.secrutityDeposit.update({
+      where: { id: validated.depositId },
+      data: {
+        transferToGpOwnFund: validated.transferToGpOwnFund,
+      },
+    });
+
+    revalidatePath("/admindashboard/register/security");
+
+    return {
+      success: true,
+      message: `Transfer to GP Own Fund set to ${
+        validated.transferToGpOwnFund ? "Yes" : "No"
+      }`,
+    };
+  } catch (error) {
+    console.error("Error updating GP Own Fund transfer status:", error);
+
+    return {
+      success: false,
+      message:
+        error instanceof z.ZodError
+          ? error.errors.map((e) => e.message).join(", ")
+          : error instanceof Error
+            ? error.message
+            : "Failed to update GP Own Fund transfer status",
+    };
+  }
+}

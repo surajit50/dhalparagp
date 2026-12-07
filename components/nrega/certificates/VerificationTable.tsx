@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 export interface VerificationRow {
   parameterKey: string;
@@ -40,11 +41,49 @@ export default function VerificationTable({
     onChange(updated);
   };
 
+  const handleBulkStatus = (status: string) => {
+    onChange(verifications.map((v) => ({ ...v, status })));
+  };
+
   return (
     <div className="mb-6">
-      <h3 className="text-sm font-bold mb-2 uppercase print:text-black">
-        Verification
-      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <h3 className="text-sm font-bold uppercase print:text-black">
+          Verification
+        </h3>
+        {!readOnly && verifications.length > 0 && (
+          <div className="flex items-center gap-1.5 print:hidden">
+            <span className="text-xs text-muted-foreground mr-1">Set all:</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => handleBulkStatus("YES")}
+            >
+              All Yes
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => handleBulkStatus("NA")}
+            >
+              All N/A
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-muted-foreground"
+              onClick={() => handleBulkStatus("PENDING")}
+            >
+              Reset
+            </Button>
+          </div>
+        )}
+      </div>
       <table className="w-full border-collapse border border-gray-800 text-sm print:text-black">
         <thead>
           <tr className="bg-gray-100 print:bg-gray-100">

@@ -11,7 +11,6 @@ export const WORK_STATUS_OPTIONS = [
   { value: "APPROVED", label: "Approved" },
   { value: "ONGOING", label: "Ongoing" },
   { value: "COMPLETED", label: "Completed" },
-  { value: "REJECTED", label: "Rejected" },
 ] as const;
 
 export const WORK_STATUS_COLORS: Record<string, string> = {
@@ -131,15 +130,19 @@ export type NregaWork = {
 // Helper: Transform raw master data DB records into form options
 // ============================================================
 
-export function transformMasterData<T extends { value: string; label: string }>(
+export function transformMasterData<
+  T extends { value: string; label: string; active?: boolean }
+>(
   masterData: Record<string, T[]>
 ): Record<string, Array<{ value: string; label: string }>> {
   const result: Record<string, Array<{ value: string; label: string }>> = {};
   for (const [type, items] of Object.entries(masterData)) {
-    result[type] = items.map((item) => ({
-      value: item.value,
-      label: item.label,
-    }));
+    result[type] = items
+      .filter((item) => item.active !== false)
+      .map((item) => ({
+        value: item.value,
+        label: item.label,
+      }));
   }
   return result;
 }

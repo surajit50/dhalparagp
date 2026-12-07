@@ -136,20 +136,33 @@ export async function upsertSignatureSetting(
   id?: string
 ): Promise<{ success: boolean; message: string }> {
   try {
+    if (data.isDefault) {
+      await db.nregaSignatureSetting.updateMany({
+        where: id ? { id: { not: id } } : undefined,
+        data: { isDefault: false },
+      });
+    }
+
     if (id) {
       await db.nregaSignatureSetting.update({ where: { id }, data });
     } else {
-      // If setting as default, unset other defaults
-      if (data.isDefault) {
-        await db.nregaSignatureSetting.updateMany({
-          data: { isDefault: false },
-        });
-      }
       await db.nregaSignatureSetting.create({ data });
     }
     return { success: true, message: "Signature setting saved" };
   } catch (error) {
     console.error("Error saving signature setting:", error);
     return { success: false, message: "Failed to save signature setting" };
+  }
+}
+
+export async function deleteSignatureSetting(
+  id: string
+): Promise<{ success: boolean; message: string }> {
+  try {
+    await db.nregaSignatureSetting.delete({ where: { id } });
+    return { success: true, message: "Signature setting deleted" };
+  } catch (error) {
+    console.error("Error deleting signature setting:", error);
+    return { success: false, message: "Failed to delete signature setting" };
   }
 }

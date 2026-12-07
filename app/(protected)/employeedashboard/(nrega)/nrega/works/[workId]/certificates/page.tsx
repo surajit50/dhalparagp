@@ -1,6 +1,9 @@
 import CertificateHub from "@/components/nrega/CertificateHub";
 import { fetchNregaWorkById } from "@/action/nrega/work-actions";
-import { fetchWorkCertificates } from "@/action/nrega/certificate-actions";
+import {
+  fetchWorkCertificates,
+  fetchCertificateTemplateRange,
+} from "@/action/nrega/certificate-actions";
 import { notFound } from "next/navigation";
 import {
   Breadcrumb,
@@ -17,9 +20,10 @@ interface PageProps {
 
 export default async function CertificatesPage({ params }: PageProps) {
   const { workId } = await params;
-  const [work, certificates] = await Promise.all([
+  const [work, certificates, templateRange] = await Promise.all([
     fetchNregaWorkById(workId),
     fetchWorkCertificates(workId),
+    fetchCertificateTemplateRange(),
   ]);
 
   if (!work) return notFound();
@@ -48,6 +52,7 @@ export default async function CertificatesPage({ params }: PageProps) {
         workId={work.workId}
         workDbId={work.id}
         workName={work.workName}
+        totalTemplates={templateRange.total}
         certificates={certificates.map((c) => ({
           certificateNumber: c.certificateNumber,
           certificateName: c.certificateName,

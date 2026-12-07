@@ -8,8 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, Edit, Star } from "lucide-react";
-import { upsertSignatureSetting } from "@/action/nrega/master-data-actions";
+import { Loader2, Plus, Edit, Star, Trash2 } from "lucide-react";
+import { upsertSignatureSetting, deleteSignatureSetting } from "@/action/nrega/master-data-actions";
 import { NregaSignatureSetting } from "@prisma/client";
 
 export default function SettingsPageClient({ initialSettings }: { initialSettings: NregaSignatureSetting[] }) {
@@ -58,6 +58,22 @@ export default function SettingsPageClient({ initialSettings }: { initialSetting
         if (result.success) {
           toast.success(result.message);
           setIsFormOpen(false);
+          router.refresh();
+        } else {
+          toast.error(result.message);
+        }
+      } catch {
+        toast.error("An error occurred");
+      }
+    });
+  };
+
+  const handleDelete = (id: string) => {
+    startTransition(async () => {
+      try {
+        const result = await deleteSignatureSetting(id);
+        if (result.success) {
+          toast.success(result.message);
           router.refresh();
         } else {
           toast.error(result.message);
@@ -157,9 +173,21 @@ export default function SettingsPageClient({ initialSettings }: { initialSetting
                       </p>
                     )}
                   </div>
-                  <Button variant="ghost" size="sm" onClick={() => handleOpenForm(setting)}>
-                    <Edit className="h-4 w-4" />
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => handleOpenForm(setting)} title="Edit">
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleDelete(setting.id)}
+                      disabled={isPending}
+                      className="text-muted-foreground hover:text-destructive"
+                      title="Delete"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
               ))}
               {initialSettings.length === 0 && !isFormOpen && (

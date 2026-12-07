@@ -82,14 +82,15 @@ export default async function WorksListPage({ searchParams }: PageProps) {
         </Link>
       </div>
 
-      {/* Filters + CSV Export (export button lives inside WorksFilterBar — it is a Client Component) */}
+      {/* Filters + CSV/Excel Export (export buttons live inside WorksFilterBar — it is a Client Component) */}
       <Card className="border-muted/60">
         <CardContent className="p-4">
           <WorksFilterBar
             financialYears={financialYears}
             gramSansads={gramSansads}
-          
+            csvRows={csvRows}
             csvFilename={csvFilename}
+            totalCount={totalCount}
           />
         </CardContent>
       </Card>

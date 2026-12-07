@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/db";
 import type { VerificationStatus } from "@prisma/client";
+import { revalidatePath } from "next/cache";
 
 // ---------------------------------------------------------------------------
 // Save / Update Verifications
@@ -71,6 +72,7 @@ export async function saveVerifications(
       });
     });
 
+    revalidatePath(`/employeedashboard/nrega/works/${workId}`, "layout");
     return { success: true, message: "Verification data saved successfully" };
   } catch (error) {
     console.error("Error saving verifications:", error);

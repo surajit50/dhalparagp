@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, Edit, Trash2, Database, Check, X } from "lucide-react";
+import { Loader2, Plus, Edit, Trash2, Database, Check, X, Search } from "lucide-react";
 import { createMasterData, updateMasterData, deleteMasterData } from "@/action/nrega/master-data-actions";
 import { NregaMasterData } from "@prisma/client";
 import { MASTER_DATA_TYPE_TABS } from "@/lib/utils/nrega";
@@ -27,6 +27,7 @@ export default function MasterDataPageClient({ initialData }: MasterDataPageClie
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   
   const [formData, setFormData] = useState({
     type: "FINANCIAL_YEAR",
@@ -37,6 +38,13 @@ export default function MasterDataPageClient({ initialData }: MasterDataPageClie
   });
 
   const activeDataList = initialData[activeTab] || [];
+  const filteredDataList = searchQuery.trim()
+    ? activeDataList.filter(
+        (item) =>
+          item.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          item.value.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : activeDataList;
   const activeTabLabel = MASTER_DATA_TYPE_TABS.find(t => t.value === activeTab)?.label || activeTab;
 
   const handleOpenForm = (item?: NregaMasterData) => {
@@ -229,12 +237,23 @@ export default function MasterDataPageClient({ initialData }: MasterDataPageClie
         <div className="flex-1">
           <Card className="overflow-hidden">
             <CardHeader className="py-4 border-b bg-muted/20">
-              <CardTitle className="text-base flex items-center justify-between">
-                <span>{activeTabLabel} List</span>
-                <Badge variant="outline" className="text-xs font-normal">
-                  {activeDataList.length} record{activeDataList.length !== 1 ? "s" : ""}
-                </Badge>
-              </CardTitle>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <span>{activeTabLabel} List</span>
+                  <Badge variant="outline" className="text-xs font-normal">
+                    {filteredDataList.length} record{filteredDataList.length !== 1 ? "s" : ""}
+                  </Badge>
+                </CardTitle>
+                <div className="relative w-full sm:w-56">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Filter items..."
+                    className="h-8 pl-8 text-xs"
+                  />
+                </div>
+              </div>
             </CardHeader>
             <div className="overflow-x-auto">
               <Table>
@@ -248,17 +267,21 @@ export default function MasterDataPageClient({ initialData }: MasterDataPageClie
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {activeDataList.length === 0 ? (
+                  {filteredDataList.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={5} className="h-28 text-center text-muted-foreground">
                         <div className="flex flex-col items-center gap-1">
                           <Database className="h-8 w-8 opacity-30" />
-                          <p>No {activeTabLabel.toLowerCase()} records yet.</p>
+                          <p>
+                            {searchQuery.trim()
+                              ? `No matching ${activeTabLabel.toLowerCase()} records.`
+                              : `No ${activeTabLabel.toLowerCase()} records yet.`}
+                          </p>
                         </div>
                       </TableCell>
                     </TableRow>
                   ) : (
-                    activeDataList.map((item) => (
+                    filteredDataList.map((item) => (
                       <TableRow key={item.id} className="group hover:bg-muted/30">
                         <TableCell className="text-center tabular-nums text-muted-foreground">
                           {item.sortOrder}

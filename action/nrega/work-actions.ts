@@ -3,6 +3,7 @@
 import { db } from "@/lib/db";
 import { nregaWorkSchema } from "@/schema/nrega";
 import type { NregaWork, NregaWorkStatus, Prisma } from "@prisma/client";
+import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 
 // ---------------------------------------------------------------------------
@@ -43,11 +44,23 @@ interface WorkStats {
 
 async function generateWorkId(financialYear: string): Promise<string> {
   const fy = financialYear.replace(/\D/g, "").slice(-4) || "2526";
-  const count = await db.nregaWork.count({
-    where: { financialYear },
+  const prefix = `NREGA-${fy}-`;
+  const existing = await db.nregaWork.findMany({
+    where: { workId: { startsWith: prefix } },
+    select: { workId: true },
   });
-  const serial = String(count + 1).padStart(3, "0");
-  return `NREGA-${fy}-${serial}`;
+
+  let maxSerial = 0;
+  for (const row of existing) {
+    const suffix = row.workId.slice(prefix.length);
+    const num = Number.parseInt(suffix, 10);
+    if (Number.isFinite(num) && num > maxSerial) {
+      maxSerial = num;
+    }
+  }
+
+  const serial = String(maxSerial + 1).padStart(3, "0");
+  return `${prefix}${serial}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -85,6 +98,7 @@ export async function createNregaWork(
       return created;
     });
 
+    revalidatePath("/employeedashboard/nrega", "layout");
     return { success: true, message: "Work created successfully", workId: work.id };
   } catch (error) {
     console.error("Error creating NREGA work:", error);
@@ -105,11 +119,11 @@ export async function updateNregaWork(
 
     const cleanData = {
       ...validated,
-      gramSabhaApprovalDate: validated.gramSabhaApprovalDate || undefined,
-      adminApprovalDate: validated.adminApprovalDate || undefined,
-      technicalSanctionDate: validated.technicalSanctionDate || undefined,
-      dprDate: validated.dprDate || undefined,
-      nocDate: validated.nocDate || undefined,
+      gramSabhaApprovalDate: validated.gramSabhaApprovalDate ?? null,
+      adminApprovalDate: validated.adminApprovalDate ?? null,
+      technicalSanctionDate: validated.technicalSanctionDate ?? null,
+      dprDate: validated.dprDate ?? null,
+      nocDate: validated.nocDate ?? null,
     };
 
     // Atomic: update work + audit log in one transaction
@@ -124,6 +138,7 @@ export async function updateNregaWork(
       }),
     ]);
 
+    revalidatePath("/employeedashboard/nrega", "layout");
     return { success: true, message: "Work updated successfully" };
   } catch (error) {
     console.error("Error updating NREGA work:", error);
@@ -140,6 +155,7 @@ export async function deleteNregaWork(
 ): Promise<{ success: boolean; message: string }> {
   try {
     await db.nregaWork.delete({ where: { id } });
+    revalidatePath("/employeedashboard/nrega", "layout");
     return { success: true, message: "Work deleted successfully" };
   } catch (error) {
     console.error("Error deleting NREGA work:", error);
@@ -258,11 +274,13 @@ export async function getNregaDashboardStats(): Promise<WorkStats> {
       db.nregaWork.count({ where: { workStatus: "COMPLETED" } }),
     ]);
 
-    const [certificatesGenerated, totalCertsExpected] = await Promise.all([
+    const [certificatesGenerated, certificatesPending] = await Promise.all([
       db.nregaCertificate.count({
         where: { status: { in: ["COMPLETED", "PRINTED"] } },
       }),
-      db.nregaCertificate.count(),
+      db.nregaCertificate.count({
+        where: { status: "DRAFT" },
+      }),
     ]);
 
     return {
@@ -272,7 +290,7 @@ export async function getNregaDashboardStats(): Promise<WorkStats> {
       ongoing,
       completed,
       certificatesGenerated,
-      certificatesPending: totalCertsExpected - certificatesGenerated,
+      certificatesPending,
     };
   } catch (error) {
     console.error("Error fetching dashboard stats:", error);
@@ -329,6 +347,7 @@ export async function duplicateNregaWork(
       return created;
     });
 
+    revalidatePath("/employeedashboard/nrega", "layout");
     return {
       success: true,
       message: "Work duplicated successfully",

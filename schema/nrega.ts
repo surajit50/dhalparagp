@@ -24,8 +24,14 @@ export const nregaWorkSchema = z.object({
   mouza: z.string().optional(),
   jlNumber: z.string().optional(),
   plotNumber: z.string().optional(),
-  latitude: z.coerce.number().optional(),
-  longitude: z.coerce.number().optional(),
+  latitude: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? undefined : v),
+    z.coerce.number().optional()
+  ),
+  longitude: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? undefined : v),
+    z.coerce.number().optional()
+  ),
   worksiteType: z.string().optional(),
   landArea: z.string().optional(),
 
@@ -45,13 +51,25 @@ export const nregaWorkSchema = z.object({
   beneficiaryCategory: z.string().optional(),
 
   // Administrative
-  gramSabhaApprovalDate: z.coerce.date().optional().nullable(),
+  gramSabhaApprovalDate: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : v),
+    z.coerce.date().optional().nullable()
+  ),
   adminApprovalNumber: z.string().optional(),
-  adminApprovalDate: z.coerce.date().optional().nullable(),
+  adminApprovalDate: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : v),
+    z.coerce.date().optional().nullable()
+  ),
   technicalSanctionNumber: z.string().optional(),
-  technicalSanctionDate: z.coerce.date().optional().nullable(),
+  technicalSanctionDate: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : v),
+    z.coerce.date().optional().nullable()
+  ),
   dprNumber: z.string().optional(),
-  dprDate: z.coerce.date().optional().nullable(),
+  dprDate: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : v),
+    z.coerce.date().optional().nullable()
+  ),
 
   // Convergence
   convergingDepartment: z.string().optional(),
@@ -60,7 +78,10 @@ export const nregaWorkSchema = z.object({
   technicalKnowledgeProvided: z.string().optional(),
   nocReceived: z.string().optional(),
   nocMemoNumber: z.string().optional(),
-  nocDate: z.coerce.date().optional().nullable(),
+  nocDate: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : v),
+    z.coerce.date().optional().nullable()
+  ),
 
   // Other
   remarks: z.string().optional(),
