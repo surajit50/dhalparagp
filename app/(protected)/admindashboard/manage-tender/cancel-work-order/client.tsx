@@ -37,6 +37,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { gpcode } from "@/constants/gpinfor";
 import { formatDate } from "@/utils/utils";
+import { UnrefundedEmdPrintButton } from "./unrefunded-emd-print";
 import {
   AlertCircle,
   Ban,
@@ -491,6 +492,11 @@ export function CancelWorkOrderClient({
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              <UnrefundedEmdPrintButton
+                cancellations={filteredCancellations}
+                fundFilter={fundFilter}
+                nitFilter={nitFilter}
+              />
               <Button asChild variant="outline" size="sm">
                 <Link href="/admindashboard/manage-tender/cancel-tender">
                   Cancel Tenders
