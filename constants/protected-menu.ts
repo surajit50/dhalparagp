@@ -374,6 +374,7 @@ export const adminMenuItems: MenuItemProps[] = [
         createMenuItem("Tender Cancellations", ["admin"], `${BASE_URLS.admin}/manage-tender/cancel-tender`, FaChevronCircleRight, COLORS.red),
         createMenuItem("Tender Corrigendum", ["admin"], `${BASE_URLS.admin}/manage-tender/corrigendum`, FaChevronCircleRight, COLORS.cyan),
         createMenuItem("Work Order Modification", ["admin"], `${BASE_URLS.admin}/manage-tender/workorder-modification`, FaChevronCircleRight, COLORS.indigo),
+        createMenuItem("Cancel Work Order", ["admin"], `${BASE_URLS.admin}/manage-tender/cancel-work-order`, FaChevronCircleRight, COLORS.red),
       ]),
     ]),
     createMenuItem("Procurement Management", ["admin"], undefined, FaChevronCircleRight, COLORS.green, [
