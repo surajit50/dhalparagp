@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import {
@@ -160,6 +161,7 @@ export function DeceasedRecordsTable({
   baseDashboardPath,
   defaultAuthorityName = "Pradhan",
 }: DeceasedRecordsTableProps) {
+  const router = useRouter();
   const [records, setRecords] = useState<DeceasedRecordItem[]>(initialRecords);
   const [total, setTotal] = useState(initialTotal);
   const [page, setPage] = useState(1);
@@ -302,7 +304,18 @@ export function DeceasedRecordsTable({
         toast.error(res.message);
         return;
       }
-      toast.success(res.message);
+      const issuedCert = res.data as { id?: string } | undefined;
+      if (issuedCert?.id && permissions.canPrint) {
+        toast.success(res.message, {
+          action: {
+            label: "Print Certificate",
+            onClick: () =>
+              router.push(`${baseDashboardPath}/certificate/${issuedCert.id}`),
+          },
+        });
+      } else {
+        toast.success(res.message);
+      }
       setIssueModal(null);
       await fetchRecords(page);
     } finally {
@@ -346,7 +359,18 @@ export function DeceasedRecordsTable({
         toast.error(res.message);
         return;
       }
-      toast.success(res.message);
+      const reissuedCert = res.data as { id?: string } | undefined;
+      if (reissuedCert?.id && permissions.canPrint) {
+        toast.success(res.message, {
+          action: {
+            label: "Print Certificate",
+            onClick: () =>
+              router.push(`${baseDashboardPath}/certificate/${reissuedCert.id}`),
+          },
+        });
+      } else {
+        toast.success(res.message);
+      }
       setReissueModal(null);
       setReissueReason("");
       await fetchRecords(page);
@@ -619,6 +643,7 @@ export function DeceasedRecordsTable({
                             <Button
                               size="sm"
                               className="h-8 px-2.5 bg-slate-900 hover:bg-slate-800 text-white"
+                              title="View / Print Certificate"
                               asChild
                             >
                               <Link
@@ -858,11 +883,13 @@ export function DeceasedRecordsTable({
                             </p>
                           )}
                         </div>
-                        <Button size="sm" variant="outline" asChild>
-                          <Link href={`${baseDashboardPath}/certificate/${c.id}`}>
-                            <Printer className="w-3.5 h-3.5 mr-1" /> View / Print
-                          </Link>
-                        </Button>
+                        {permissions.canPrint && (
+                          <Button size="sm" variant="outline" asChild>
+                            <Link href={`${baseDashboardPath}/certificate/${c.id}`}>
+                              <Printer className="w-3.5 h-3.5 mr-1" /> View / Print
+                            </Link>
+                          </Button>
+                        )}
                       </div>
                     ))}
                   </div>

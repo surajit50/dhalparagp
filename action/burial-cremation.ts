@@ -1632,9 +1632,19 @@ export async function getCertificateById(id: string) {
       return { success: false, message: "Certificate not found" };
     }
 
+    const gp = await db.gPProfile.findFirst({
+      select: {
+        gpname: true,
+        gpaddress: true,
+        blockname: true,
+        gpshortname: true,
+      },
+    });
+
     // Mask Aadhaar on nested registration
     const safeCert = {
       ...cert,
+      blockName: gp?.blockname || "Hili",
       registration: cert.registration
         ? sanitizeRegistrationForRole(cert.registration, permissions.canViewAadhaar)
         : null,

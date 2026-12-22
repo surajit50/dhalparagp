@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import {
@@ -8,6 +9,7 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  Printer,
   Search,
 } from "lucide-react";
 import {
@@ -43,6 +45,8 @@ import type { DisposalPlaceRecord } from "./DisposalPlaceMasterManager";
 interface ReportsModuleProps {
   places: DisposalPlaceRecord[];
   canExport: boolean;
+  canPrint?: boolean;
+  baseDashboardPath?: string;
 }
 
 const REPORT_OPTIONS: Array<{
@@ -63,7 +67,13 @@ function fmtDate(d?: Date | string | null) {
   return format(parsed, "dd/MM/yyyy");
 }
 
-export function ReportsModule({ places, canExport }: ReportsModuleProps) {
+export function ReportsModule({
+  places,
+  canExport,
+  canPrint = false,
+  baseDashboardPath,
+}: ReportsModuleProps) {
+  const showPrintAction = canPrint && Boolean(baseDashboardPath);
   const [reportType, setReportType] =
     useState<BurialCremationReportType>("DATE_WISE");
   const [search, setSearch] = useState("");
@@ -545,12 +555,18 @@ export function ReportsModule({ places, canExport }: ReportsModuleProps) {
                   <TableHead>Samsan / Kabarsthan</TableHead>
                   <TableHead>Issue Date</TableHead>
                   <TableHead>Status</TableHead>
+                  {showPrintAction && (
+                    <TableHead className="text-right">Action</TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                    <TableCell
+                      colSpan={showPrintAction ? 8 : 7}
+                      className="text-center py-8 text-muted-foreground"
+                    >
                       No issued certificates found.
                     </TableCell>
                   </TableRow>
@@ -582,6 +598,27 @@ export function ReportsModule({ places, canExport }: ReportsModuleProps) {
                           {String(r.status)}
                         </Badge>
                       </TableCell>
+                      {showPrintAction && (
+                        <TableCell className="text-right whitespace-nowrap">
+                          <Button
+                            size="sm"
+                            variant={r.status === "CANCELLED" ? "outline" : "default"}
+                            className={
+                              r.status === "CANCELLED"
+                                ? "h-8 px-2.5"
+                                : "h-8 px-2.5 bg-slate-900 hover:bg-slate-800 text-white"
+                            }
+                            asChild
+                          >
+                            <Link
+                              href={`${baseDashboardPath}/certificate/${String(r.id)}`}
+                            >
+                              <Printer className="w-3.5 h-3.5 mr-1" />{" "}
+                              {r.status === "CANCELLED" ? "View" : "Print"}
+                            </Link>
+                          </Button>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))
                 )}
@@ -599,36 +636,69 @@ export function ReportsModule({ places, canExport }: ReportsModuleProps) {
                   <TableHead>Samsan / Kabarsthan</TableHead>
                   <TableHead>Disposal Date</TableHead>
                   <TableHead>Status</TableHead>
+                  {showPrintAction && (
+                    <TableHead className="text-right">Certificate</TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                    <TableCell
+                      colSpan={showPrintAction ? 9 : 8}
+                      className="text-center py-8 text-muted-foreground"
+                    >
                       No matching records found.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  rows.map((r) => (
-                    <TableRow key={String(r.id)}>
-                      <TableCell className="font-mono text-xs font-bold">
-                        {String(r.registrationNo)}
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {String(r.deceasedName)}
-                      </TableCell>
-                      <TableCell>{fmtDate(r.dateOfDeath as string)}</TableCell>
-                      <TableCell>{String(r.village)}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{String(r.placeType)}</Badge>
-                      </TableCell>
-                      <TableCell>{String(r.disposalPlaceNameSnapshot)}</TableCell>
-                      <TableCell>{fmtDate(r.dateOfDisposal as string)}</TableCell>
-                      <TableCell>
-                        <Badge variant="secondary">{String(r.status)}</Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))
+                  rows.map((r) => {
+                    const certs = Array.isArray(r.certificates)
+                      ? (r.certificates as Array<{ id: string; status: string }>)
+                      : [];
+                    const activeCert = certs.find(
+                      (c) => c.status === "ISSUED" || c.status === "REISSUED"
+                    );
+                    return (
+                      <TableRow key={String(r.id)}>
+                        <TableCell className="font-mono text-xs font-bold">
+                          {String(r.registrationNo)}
+                        </TableCell>
+                        <TableCell className="font-medium">
+                          {String(r.deceasedName)}
+                        </TableCell>
+                        <TableCell>{fmtDate(r.dateOfDeath as string)}</TableCell>
+                        <TableCell>{String(r.village)}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{String(r.placeType)}</Badge>
+                        </TableCell>
+                        <TableCell>{String(r.disposalPlaceNameSnapshot)}</TableCell>
+                        <TableCell>{fmtDate(r.dateOfDisposal as string)}</TableCell>
+                        <TableCell>
+                          <Badge variant="secondary">{String(r.status)}</Badge>
+                        </TableCell>
+                        {showPrintAction && (
+                          <TableCell className="text-right whitespace-nowrap">
+                            {activeCert ? (
+                              <Button
+                                size="sm"
+                                className="h-8 px-2.5 bg-slate-900 hover:bg-slate-800 text-white"
+                                asChild
+                              >
+                                <Link
+                                  href={`${baseDashboardPath}/certificate/${activeCert.id}`}
+                                >
+                                  <Printer className="w-3.5 h-3.5 mr-1" /> Print
+                                </Link>
+                              </Button>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>

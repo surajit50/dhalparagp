@@ -300,7 +300,7 @@ export default function UnifiedSidebar({ role = "user" }: { role?: Role }) {
   return (
     <>
       {/* Mobile */}
-      <div className="lg:hidden">
+      <div className="lg:hidden print:hidden">
         <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>
           <SheetTrigger asChild>
             <Button
@@ -327,7 +327,7 @@ export default function UnifiedSidebar({ role = "user" }: { role?: Role }) {
       </div>
 
       {/* Desktop */}
-      <div className="hidden lg:block">
+      <div className="hidden lg:block print:hidden">
         <SidebarContent role={role} pathname={pathname} />
       </div>
     </>

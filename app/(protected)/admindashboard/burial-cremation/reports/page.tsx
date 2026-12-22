@@ -38,6 +38,8 @@ export default async function AdminBurialCremationReportsPage() {
       <ReportsModule
         places={(placesRes.data || []) as DisposalPlaceRecord[]}
         canExport={ctxRes.data.permissions.canExportReports}
+        canPrint={ctxRes.data.permissions.canPrint}
+        baseDashboardPath="/admindashboard/burial-cremation"
       />
     </div>
   );
