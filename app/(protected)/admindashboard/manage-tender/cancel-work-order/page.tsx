@@ -13,7 +13,7 @@ async function getCancelWorkOrderData() {
         Bidagency: {
           WorksDetail: {
             workStatus: {
-              in: ["workorder", "yettostart", "workinprogress", "Approved"],
+              in: ["workorder", "yettostart", "workinprogress", "approved"],
             },
             tenderStatus: {
               in: ["AOC"],
