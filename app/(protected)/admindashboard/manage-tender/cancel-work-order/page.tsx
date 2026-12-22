@@ -13,7 +13,7 @@ async function getCancelWorkOrderData() {
         Bidagency: {
           WorksDetail: {
             workStatus: {
-              in: ["workorder", "yettostart", "workinprogress"],
+              in: ["workorder", "yettostart", "workinprogress", "Approved"],
             },
             tenderStatus: {
               in: ["AOC"],
@@ -72,24 +72,24 @@ async function getCancelWorkOrderData() {
   const [worksDetails, users] = await Promise.all([
     worksDetailIds.length > 0
       ? db.worksDetail.findMany({
-          where: { id: { in: worksDetailIds } },
-          include: {
-            nitDetails: true,
-            ApprovedActionPlanDetails: true,
-            biddingAgencies: {
-              include: {
-                agencydetails: true,
-                earnestMoneyRegister: true,
-              },
+        where: { id: { in: worksDetailIds } },
+        include: {
+          nitDetails: true,
+          ApprovedActionPlanDetails: true,
+          biddingAgencies: {
+            include: {
+              agencydetails: true,
+              earnestMoneyRegister: true,
             },
           },
-        })
+        },
+      })
       : [],
     userIds.length > 0
       ? db.user.findMany({
-          where: { id: { in: userIds } },
-          select: { id: true, name: true, email: true },
-        })
+        where: { id: { in: userIds } },
+        select: { id: true, name: true, email: true },
+      })
       : [],
   ]);
 
@@ -160,8 +160,8 @@ async function getCancelWorkOrderData() {
     const workEmdFee = wd?.earnestMoneyFee ?? 0;
     const totalToRefund = hasRegisterEntries
       ? emdEntries
-          .filter((e) => e.isRefundDue)
-          .reduce((sum, e) => sum + e.amount, 0)
+        .filter((e) => e.isRefundDue)
+        .reduce((sum, e) => sum + e.amount, 0)
       : workEmdFee;
 
     return {
