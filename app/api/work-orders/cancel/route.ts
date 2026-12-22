@@ -4,6 +4,10 @@ import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { gpcode } from "@/constants/gpinfor";
+import {
+  getEffectiveRegisterStatus,
+  mapRegisterStatusToLegacyStatus,
+} from "@/lib/earnest-money-utils";
 
 const CancelWorkOrderSchema = z.object({
   workOrderId: z.string().min(1, "Work order ID is required"),
@@ -123,6 +127,12 @@ export async function POST(request: Request) {
                 paymentDetails: {
                   select: { id: true },
                 },
+                biddingAgencies: {
+                  include: {
+                    agencydetails: true,
+                    earnestMoneyRegister: true,
+                  },
+                },
               },
             },
           },
@@ -187,6 +197,22 @@ export async function POST(request: Request) {
 
     const combinedRemarks = metaParts.join(" | ");
 
+    const emdCandidates = worksDetail.biddingAgencies.flatMap((ba) =>
+      ba.earnestMoneyRegister.map((entry) => ({
+        entry,
+        agencyName:
+          entry.bidderAgencyName || ba.agencydetails?.name || "Unknown Agency",
+        effectiveStatus: getEffectiveRegisterStatus(entry),
+      }))
+    );
+
+    const emdToMarkRefundDue = emdCandidates.filter(
+      (item) =>
+        item.effectiveStatus !== "REFUNDED" &&
+        item.effectiveStatus !== "FORFEITED" &&
+        item.effectiveStatus !== "ADJUSTED"
+    );
+
     const cancellation = await db.$transaction(async (tx) => {
       // WorkOrderCancellation.workOrderId relates to WorksDetail.id in Prisma schema
       const record = await tx.workOrderCancellation.create({
@@ -217,6 +243,25 @@ export async function POST(request: Request) {
         });
       }
 
+      // Mark un-refunded EMD entries as REFUND_DUE
+      for (const item of emdToMarkRefundDue) {
+        const cancelNote = `Work order cancelled (${finalReason}) - EMD refund due`;
+        const updatedRemarks = item.entry.remarks?.includes("EMD refund due")
+          ? item.entry.remarks
+          : item.entry.remarks
+          ? `${item.entry.remarks} | ${cancelNote}`
+          : cancelNote;
+
+        await tx.earnestMoneyRegister.update({
+          where: { id: item.entry.id },
+          data: {
+            registerStatus: "REFUND_DUE",
+            paymentstatus: mapRegisterStatusToLegacyStatus("REFUND_DUE"),
+            remarks: updatedRemarks,
+          },
+        });
+      }
+
       await tx.workorderdetails.delete({
         where: { id: workOrderId },
       });
@@ -241,16 +286,50 @@ export async function POST(request: Request) {
       return record;
     });
 
+    const emdRefundEntries = emdCandidates.map((item) => {
+      const wasMarkedDue = emdToMarkRefundDue.some(
+        (d) => d.entry.id === item.entry.id
+      );
+      const finalStatus = wasMarkedDue ? "REFUND_DUE" : item.effectiveStatus;
+      const amount =
+        item.entry.amountReceived ?? item.entry.earnestMoneyAmount ?? 0;
+      return {
+        id: item.entry.id,
+        agencyName: item.agencyName,
+        amount,
+        status: finalStatus,
+        isRefundDue: finalStatus === "REFUND_DUE",
+      };
+    });
+
+    const hasRegisterEntries = emdRefundEntries.length > 0;
+    const totalToRefund = hasRegisterEntries
+      ? emdRefundEntries
+          .filter((e) => e.isRefundDue)
+          .reduce((sum, e) => sum + e.amount, 0)
+      : worksDetail.earnestMoneyFee;
+
+    const emdRefund = {
+      workOrderNo: workOrderNo || null,
+      agencyName: agencyName || null,
+      workEmdFee: worksDetail.earnestMoneyFee,
+      totalToRefund,
+      hasRegisterEntries,
+      entries: emdRefundEntries,
+    };
+
     revalidatePath("/admindashboard/manage-tender/cancel-work-order");
     revalidatePath("/admindashboard/manage-tender/workorder-status");
     revalidatePath("/admindashboard/manage-tender/workorderdetails");
     revalidatePath("/admindashboard/manage-tender/tender-status-report");
     revalidatePath("/admindashboard/manage-tender/cancel-tender");
+    revalidatePath("/admindashboard/register/earnest-money");
 
     return NextResponse.json({
       success: true,
       message: "Work order cancelled successfully",
       data: cancellation,
+      emdRefund,
     });
   } catch (error) {
     console.error("Work order cancellation error:", error);

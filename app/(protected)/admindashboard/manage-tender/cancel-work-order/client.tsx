@@ -44,10 +44,29 @@ import {
   ExternalLink,
   FileText,
   FileX,
+  IndianRupee,
   Loader2,
   Search,
   ShieldAlert,
+  X,
 } from "lucide-react";
+
+export interface EmdRefundEntry {
+  id: string;
+  agencyName: string;
+  amount: number;
+  status: string;
+  isRefundDue: boolean;
+}
+
+export interface EmdRefundSummary {
+  workOrderNo?: string | null;
+  agencyName?: string | null;
+  workEmdFee: number;
+  totalToRefund: number;
+  hasRegisterEntries: boolean;
+  entries: EmdRefundEntry[];
+}
 
 export interface ActiveWorkOrderItem {
   id: string;
@@ -56,6 +75,7 @@ export interface ActiveWorkOrderItem {
   isDelivered: boolean;
   agencyName: string;
   biddingAmount: number | null;
+  emdAmount: number;
   workStatus: string;
   tenderStatus: string;
   workslno: number | null;
@@ -81,6 +101,7 @@ export interface CancelledWorkOrderItem {
   workslno: number | null;
   activityDescription: string;
   schemeName: string;
+  emdRefund: EmdRefundSummary;
 }
 
 interface CancelWorkOrderClientProps {
@@ -133,12 +154,25 @@ function formatWorkOrderNo(
   return `${memoNo}/${gpcode}/${new Date(memoDate).getFullYear()}`;
 }
 
+function getNitKey(
+  nitMemoNumber: number | null,
+  nitMemoDate: string | null
+): string | null {
+  if (nitMemoNumber == null) return null;
+  const year = nitMemoDate ? new Date(nitMemoDate).getFullYear() : null;
+  return year != null
+    ? `${nitMemoNumber}/${gpcode}/${year}`
+    : `${nitMemoNumber}/${gpcode}`;
+}
+
 export function CancelWorkOrderClient({
   initialWorkOrders,
   initialCancellations,
 }: CancelWorkOrderClientProps) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
+  const [fundFilter, setFundFilter] = useState("all");
+  const [nitFilter, setNitFilter] = useState("all");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] =
     useState<ActiveWorkOrderItem | null>(null);
@@ -152,25 +186,114 @@ export function CancelWorkOrderClient({
   const [releaseForRetender, setReleaseForRetender] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [emdRefundDialogData, setEmdRefundDialogData] =
+    useState<EmdRefundSummary | null>(null);
 
   const paymentBlockedCount = useMemo(
     () => initialWorkOrders.filter((wo) => wo.paymentCount > 0).length,
     [initialWorkOrders]
   );
 
+  const totalPendingEmdRefund = useMemo(
+    () =>
+      initialCancellations.reduce(
+        (sum, item) => sum + (item.emdRefund?.totalToRefund ?? 0),
+        0
+      ),
+    [initialCancellations]
+  );
+
+  const fundOptions = useMemo(() => {
+    const set = new Set<string>();
+    initialWorkOrders.forEach((wo) => {
+      if (wo.schemeName.trim()) set.add(wo.schemeName.trim());
+    });
+    initialCancellations.forEach((c) => {
+      if (c.schemeName.trim()) set.add(c.schemeName.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [initialWorkOrders, initialCancellations]);
+
+  const nitOptions = useMemo(() => {
+    const map = new Map<string, { label: string; memoNumber: number; year: number }>();
+
+    const addItem = (item: {
+      schemeName: string;
+      nitMemoNumber: number | null;
+      nitMemoDate: string | null;
+    }) => {
+      if (fundFilter !== "all" && item.schemeName.trim() !== fundFilter) return;
+      const key = getNitKey(item.nitMemoNumber, item.nitMemoDate);
+      if (!key || item.nitMemoNumber == null) return;
+      if (!map.has(key)) {
+        const year = item.nitMemoDate
+          ? new Date(item.nitMemoDate).getFullYear()
+          : 0;
+        map.set(key, {
+          label: key,
+          memoNumber: item.nitMemoNumber,
+          year,
+        });
+      }
+    };
+
+    initialWorkOrders.forEach(addItem);
+    initialCancellations.forEach(addItem);
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (b.year !== a.year) return b.year - a.year;
+      return b.memoNumber - a.memoNumber;
+    });
+  }, [initialWorkOrders, initialCancellations, fundFilter]);
+
+  const handleFundFilterChange = (value: string) => {
+    setFundFilter(value);
+    if (value !== "all" && nitFilter !== "all") {
+      const stillExists =
+        initialWorkOrders.some(
+          (wo) =>
+            wo.schemeName.trim() === value &&
+            getNitKey(wo.nitMemoNumber, wo.nitMemoDate) === nitFilter
+        ) ||
+        initialCancellations.some(
+          (c) =>
+            c.schemeName.trim() === value &&
+            getNitKey(c.nitMemoNumber, c.nitMemoDate) === nitFilter
+        );
+      if (!stillExists) {
+        setNitFilter("all");
+      }
+    }
+  };
+
+  const clearFilters = () => {
+    setFundFilter("all");
+    setNitFilter("all");
+    setSearchQuery("");
+  };
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
+  const hasActiveFilters =
+    fundFilter !== "all" || nitFilter !== "all" || Boolean(normalizedQuery);
 
   const filteredActiveOrders = useMemo(() => {
-    if (!normalizedQuery) return initialWorkOrders;
     return initialWorkOrders.filter((order) => {
+      if (fundFilter !== "all" && order.schemeName.trim() !== fundFilter) {
+        return false;
+      }
+
+      const nitKey = getNitKey(order.nitMemoNumber, order.nitMemoDate);
+      if (nitFilter !== "all" && nitKey !== nitFilter) {
+        return false;
+      }
+
+      if (!normalizedQuery) return true;
+
       const woNo = formatWorkOrderNo(
         order.workOrderMemoNumber,
         order.workOrderMemoDate
       ).toLowerCase();
-      const nitNo =
-        order.nitMemoNumber != null
-          ? `${order.nitMemoNumber}/${gpcode}`.toLowerCase()
-          : "";
+      const nitNo = nitKey ? nitKey.toLowerCase() : "";
       return (
         woNo.includes(normalizedQuery) ||
         nitNo.includes(normalizedQuery) ||
@@ -181,15 +304,22 @@ export function CancelWorkOrderClient({
         order.id.toLowerCase().includes(normalizedQuery)
       );
     });
-  }, [initialWorkOrders, normalizedQuery]);
+  }, [initialWorkOrders, fundFilter, nitFilter, normalizedQuery]);
 
   const filteredCancellations = useMemo(() => {
-    if (!normalizedQuery) return initialCancellations;
     return initialCancellations.filter((item) => {
-      const nitNo =
-        item.nitMemoNumber != null
-          ? `${item.nitMemoNumber}/${gpcode}`.toLowerCase()
-          : "";
+      if (fundFilter !== "all" && item.schemeName.trim() !== fundFilter) {
+        return false;
+      }
+
+      const nitKey = getNitKey(item.nitMemoNumber, item.nitMemoDate);
+      if (nitFilter !== "all" && nitKey !== nitFilter) {
+        return false;
+      }
+
+      if (!normalizedQuery) return true;
+
+      const nitNo = nitKey ? nitKey.toLowerCase() : "";
       return (
         nitNo.includes(normalizedQuery) ||
         item.cancelReason.toLowerCase().includes(normalizedQuery) ||
@@ -199,7 +329,7 @@ export function CancelWorkOrderClient({
         item.schemeName.toLowerCase().includes(normalizedQuery)
       );
     });
-  }, [initialCancellations, normalizedQuery]);
+  }, [initialCancellations, fundFilter, nitFilter, normalizedQuery]);
 
   const resetForm = () => {
     setSelectedOrder(null);
@@ -324,6 +454,9 @@ export function CancelWorkOrderClient({
 
       toast.success("Work order cancelled successfully");
       setIsDialogOpen(false);
+      if (result.emdRefund) {
+        setEmdRefundDialogData(result.emdRefund);
+      }
       resetForm();
       router.refresh();
     } catch (error: unknown) {
@@ -374,7 +507,7 @@ export function CancelWorkOrderClient({
       </Card>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card className="border-l-4 border-orange-500 shadow-sm">
           <CardContent className="flex items-center gap-4 p-5">
             <FileText className="h-6 w-6 text-orange-600 shrink-0" />
@@ -401,6 +534,20 @@ export function CancelWorkOrderClient({
           </CardContent>
         </Card>
 
+        <Card className="border-l-4 border-blue-600 shadow-sm">
+          <CardContent className="flex items-center gap-4 p-5">
+            <IndianRupee className="h-6 w-6 text-blue-600 shrink-0" />
+            <div>
+              <p className="text-sm text-muted-foreground">
+                EMD Pending Refund
+              </p>
+              <h2 className="text-2xl font-bold text-blue-700">
+                {formatCurrency(totalPendingEmdRefund)}
+              </h2>
+            </div>
+          </CardContent>
+        </Card>
+
         <Card className="border-l-4 border-amber-500 shadow-sm">
           <CardContent className="flex items-center gap-4 p-5">
             <ShieldAlert className="h-6 w-6 text-amber-600 shrink-0" />
@@ -417,18 +564,64 @@ export function CancelWorkOrderClient({
       {/* Main Tabbed Card */}
       <Card className="shadow-lg border-0 overflow-hidden">
         <CardHeader className="bg-slate-50 border-b">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex flex-col gap-4">
             <CardTitle className="text-lg font-semibold text-slate-800">
               Work Order Cancellation Management
             </CardTitle>
-            <div className="relative w-full sm:w-80">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search WO no, NIT, agency, work..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 bg-white"
-              />
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
+              {/* Fund Filter */}
+              <Select value={fundFilter} onValueChange={handleFundFilterChange}>
+                <SelectTrigger className="w-full sm:w-[200px] bg-white">
+                  <SelectValue placeholder="All Funds" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Funds</SelectItem>
+                  {fundOptions.map((fund) => (
+                    <SelectItem key={fund} value={fund}>
+                      {fund}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {/* NIT Filter */}
+              <Select value={nitFilter} onValueChange={setNitFilter}>
+                <SelectTrigger className="w-full sm:w-[200px] bg-white">
+                  <SelectValue placeholder="All NITs" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All NITs</SelectItem>
+                  {nitOptions.map((nit) => (
+                    <SelectItem key={nit.label} value={nit.label}>
+                      {nit.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {/* Search */}
+              <div className="relative flex-1 min-w-[220px] sm:max-w-sm">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search WO no, NIT, agency, work..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9 bg-white"
+                />
+              </div>
+
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearFilters}
+                  className="text-slate-600 hover:text-slate-900"
+                >
+                  <X className="mr-1 h-4 w-4" />
+                  Clear Filters
+                </Button>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -495,8 +688,8 @@ export function CancelWorkOrderClient({
                               No active work orders found
                             </p>
                             <p className="text-sm">
-                              {normalizedQuery
-                                ? "Try adjusting your search query"
+                              {hasActiveFilters
+                                ? "Try adjusting your fund, NIT, or search filters"
                                 : "There are no eligible work orders to cancel"}
                             </p>
                           </div>
@@ -621,6 +814,9 @@ export function CancelWorkOrderClient({
                         Work Description
                       </TableHead>
                       <TableHead className="min-w-[170px]">Reason</TableHead>
+                      <TableHead className="min-w-[160px]">
+                        EMD to Refund
+                      </TableHead>
                       <TableHead className="min-w-[240px]">
                         Details / Remarks
                       </TableHead>
@@ -634,15 +830,15 @@ export function CancelWorkOrderClient({
                   <TableBody>
                     {filteredCancellations.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={9} className="text-center py-12">
+                        <TableCell colSpan={10} className="text-center py-12">
                           <div className="flex flex-col items-center gap-2 text-muted-foreground">
                             <AlertCircle className="h-10 w-10 opacity-40" />
                             <p className="font-medium">
                               No cancelled work orders
                             </p>
                             <p className="text-sm">
-                              {normalizedQuery
-                                ? "Try adjusting your search query"
+                              {hasActiveFilters
+                                ? "Try adjusting your fund, NIT, or search filters"
                                 : "Cancelled work orders will appear here"}
                             </p>
                           </div>
@@ -701,6 +897,76 @@ export function CancelWorkOrderClient({
                             <Badge variant="destructive" className="font-medium">
                               {item.cancelReason}
                             </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {item.emdRefund.hasRegisterEntries ? (
+                              item.emdRefund.totalToRefund > 0 ? (
+                                <div className="space-y-1">
+                                  <p className="font-semibold text-blue-700 text-sm">
+                                    {formatCurrency(
+                                      item.emdRefund.totalToRefund
+                                    )}
+                                  </p>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[11px] bg-blue-50 text-blue-700 border-blue-200"
+                                    >
+                                      Refund Due
+                                    </Badge>
+                                    <Link
+                                      href={
+                                        item.emdRefund.entries.filter(
+                                          (e) => e.isRefundDue
+                                        ).length === 1
+                                          ? `/admindashboard/register/earnest-money/payment/${
+                                              item.emdRefund.entries.find(
+                                                (e) => e.isRefundDue
+                                              )!.id
+                                            }`
+                                          : "/admindashboard/register/earnest-money"
+                                      }
+                                      className="text-xs text-blue-600 hover:underline inline-flex items-center gap-0.5"
+                                    >
+                                      Refund
+                                      <ExternalLink className="h-3 w-3" />
+                                    </Link>
+                                  </div>
+                                </div>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[11px] bg-green-50 text-green-700 border-green-200"
+                                >
+                                  Settled / Refunded
+                                </Badge>
+                              )
+                            ) : item.emdRefund.workEmdFee > 0 ? (
+                              <div className="space-y-1">
+                                <p className="font-semibold text-amber-700 text-sm">
+                                  {formatCurrency(item.emdRefund.workEmdFee)}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[11px] bg-amber-50 text-amber-700 border-amber-200"
+                                  >
+                                    No Register Entry
+                                  </Badge>
+                                  <Link
+                                    href="/admindashboard/register/earnest-money"
+                                    className="text-xs text-blue-600 hover:underline inline-flex items-center gap-0.5"
+                                  >
+                                    Register
+                                    <ExternalLink className="h-3 w-3" />
+                                  </Link>
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                —
+                              </span>
+                            )}
                           </TableCell>
                           <TableCell className="max-w-[260px] text-xs text-slate-700">
                             {item.remarks || "—"}
@@ -779,6 +1045,10 @@ export function CancelWorkOrderClient({
               </div>
               <p className="text-slate-600">
                 <strong>Agency:</strong> {selectedOrder.agencyName}
+              </p>
+              <p className="text-blue-700">
+                <strong>EMD Amount to Refund:</strong>{" "}
+                {formatCurrency(selectedOrder.emdAmount)}
               </p>
               {selectedOrder.activityDescription && (
                 <p className="text-slate-600 line-clamp-2">
@@ -943,6 +1213,117 @@ export function CancelWorkOrderClient({
                 "Confirm Cancellation"
               )}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Post-Cancellation EMD Refund Summary Dialog */}
+      <Dialog
+        open={emdRefundDialogData !== null}
+        onOpenChange={(open) => {
+          if (!open) setEmdRefundDialogData(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[540px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-blue-700">
+              <IndianRupee className="h-5 w-5" />
+              EMD Amount to Refund
+            </DialogTitle>
+            <DialogDescription>
+              The work order has been cancelled. Review the Earnest Money Deposit
+              (EMD) amount due for refund below.
+            </DialogDescription>
+          </DialogHeader>
+
+          {emdRefundDialogData && (
+            <div className="space-y-4 py-2">
+              <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-blue-700">
+                    Total EMD to Refund
+                  </p>
+                  {emdRefundDialogData.workOrderNo && (
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      WO: {emdRefundDialogData.workOrderNo}
+                      {emdRefundDialogData.agencyName
+                        ? ` • ${emdRefundDialogData.agencyName}`
+                        : ""}
+                    </p>
+                  )}
+                </div>
+                <p className="text-2xl font-bold text-blue-800">
+                  {formatCurrency(emdRefundDialogData.totalToRefund)}
+                </p>
+              </div>
+
+              {emdRefundDialogData.hasRegisterEntries ? (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-slate-700">
+                    Earnest Money Register Entries
+                  </p>
+                  <div className="rounded-md border divide-y">
+                    {emdRefundDialogData.entries.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="flex items-center justify-between gap-3 p-3 text-sm"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">
+                            {entry.agencyName}
+                          </p>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <span className="font-semibold text-slate-800">
+                              {formatCurrency(entry.amount)}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className={
+                                entry.isRefundDue
+                                  ? "text-[11px] bg-blue-50 text-blue-700 border-blue-200"
+                                  : "text-[11px] bg-green-50 text-green-700 border-green-200"
+                              }
+                            >
+                              {entry.status.replace("_", " ")}
+                            </Badge>
+                          </div>
+                        </div>
+                        {entry.isRefundDue && (
+                          <Button asChild size="sm" variant="outline">
+                            <Link
+                              href={`/admindashboard/register/earnest-money/payment/${entry.id}`}
+                            >
+                              Process Refund
+                              <ExternalLink className="ml-1.5 h-3.5 w-3.5" />
+                            </Link>
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                  No Earnest Money Register entry was found for this work. The
+                  base tender EMD amount is{" "}
+                  <strong>
+                    {formatCurrency(emdRefundDialogData.workEmdFee)}
+                  </strong>
+                  . Please record/refund it from the Earnest Money Register if
+                  received.
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button asChild variant="outline">
+              <Link href="/admindashboard/register/earnest-money">
+                Open EMD Register
+                <ExternalLink className="ml-1.5 h-3.5 w-3.5" />
+              </Link>
+            </Button>
+            <Button onClick={() => setEmdRefundDialogData(null)}>Done</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getEffectiveRegisterStatus } from "@/lib/earnest-money-utils";
 import { CancelWorkOrderClient } from "./client";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ async function getCancelWorkOrderData() {
         Bidagency: {
           include: {
             agencydetails: true,
+            earnestMoneyRegister: true,
             WorksDetail: {
               include: {
                 nitDetails: true,
@@ -74,6 +76,12 @@ async function getCancelWorkOrderData() {
           include: {
             nitDetails: true,
             ApprovedActionPlanDetails: true,
+            biddingAgencies: {
+              include: {
+                agencydetails: true,
+                earnestMoneyRegister: true,
+              },
+            },
           },
         })
       : [],
@@ -93,6 +101,13 @@ async function getCancelWorkOrderData() {
   const serializedWorkOrders = workOrders.map((wo) => {
     const wd = wo.Bidagency?.WorksDetail;
     const aoc = wo.awardofcontractdetails;
+    const bidderEmd = wo.Bidagency?.earnestMoneyRegister?.[0];
+    const emdAmount =
+      bidderEmd?.amountReceived ??
+      bidderEmd?.earnestMoneyAmount ??
+      wd?.earnestMoneyFee ??
+      0;
+
     return {
       id: wo.id,
       workOrderMemoNumber: aoc?.workodermenonumber ?? null,
@@ -103,6 +118,7 @@ async function getCancelWorkOrderData() {
       agencyName: wo.Bidagency?.agencydetails?.name ?? "N/A",
       biddingAmount:
         wo.Bidagency?.biddingAmount ?? wd?.finalEstimateAmount ?? null,
+      emdAmount,
       workStatus: wd?.workStatus ?? "unknown",
       tenderStatus: wd?.tenderStatus ?? "unknown",
       workslno: wd?.workslno ?? null,
@@ -120,6 +136,34 @@ async function getCancelWorkOrderData() {
 
   const serializedCancellations = cancellations.map((c) => {
     const wd = worksDetailMap.get(c.workOrderId);
+    const emdEntries = (wd?.biddingAgencies ?? []).flatMap((ba) =>
+      ba.earnestMoneyRegister.map((entry) => {
+        const effectiveStatus = getEffectiveRegisterStatus(entry);
+        const amount = entry.amountReceived ?? entry.earnestMoneyAmount ?? 0;
+        const isRefundDue =
+          effectiveStatus === "REFUND_DUE" ||
+          effectiveStatus === "HELD" ||
+          effectiveStatus === "RECEIVED";
+
+        return {
+          id: entry.id,
+          agencyName:
+            entry.bidderAgencyName || ba.agencydetails?.name || "Unknown Agency",
+          amount,
+          status: effectiveStatus,
+          isRefundDue,
+        };
+      })
+    );
+
+    const hasRegisterEntries = emdEntries.length > 0;
+    const workEmdFee = wd?.earnestMoneyFee ?? 0;
+    const totalToRefund = hasRegisterEntries
+      ? emdEntries
+          .filter((e) => e.isRefundDue)
+          .reduce((sum, e) => sum + e.amount, 0)
+      : workEmdFee;
+
     return {
       id: c.id,
       workOrderId: c.workOrderId,
@@ -137,6 +181,12 @@ async function getCancelWorkOrderData() {
       activityDescription:
         wd?.ApprovedActionPlanDetails?.activityDescription ?? "",
       schemeName: wd?.ApprovedActionPlanDetails?.schemeName ?? "",
+      emdRefund: {
+        workEmdFee,
+        totalToRefund,
+        hasRegisterEntries,
+        entries: emdEntries,
+      },
     };
   });
 
