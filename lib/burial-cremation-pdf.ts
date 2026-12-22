@@ -13,8 +13,13 @@ export interface CertificateRegistrationMeta {
   district?: string | null;
   state?: string | null;
   timeOfDeath?: string | null;
+  placeOfDeath?: string | null;
+  relationWithParentOrSpouse?: string | null;
   permanentAddress?: string | null;
   relationshipWithDeceased?: string | null;
+  medicalCertIssuedBy?: string | null;
+  disposalOrderRef?: string | null;
+  registerEntryNo?: string | null;
 }
 
 export interface CertificatePrintExtras {
@@ -92,11 +97,12 @@ export function extractGpHeaderParts(cert: CertificatePDFInput) {
       : "Shri/Smt.";
 
   const defaultRelationLabel =
-    cert.gender === "MALE"
+    cert.registration?.relationWithParentOrSpouse?.trim() ||
+    (cert.gender === "MALE"
       ? "Son of"
       : cert.gender === "FEMALE"
       ? "Daughter/Wife of"
-      : "Son/Daughter/Wife of";
+      : "Son/Daughter/Wife of");
 
   return {
     gpShort,
@@ -139,13 +145,22 @@ export async function generateBurialCremationCertificatePDF(
   const isCremation = cert.certificateType === "CREMATION";
   const parts = extractGpHeaderParts(cert);
 
-  const placeOfDeath = extras?.placeOfDeath?.trim() || "";
-  const medicalCertIssuedBy = extras?.medicalCertIssuedBy?.trim() || "";
-  const disposalOrderRef = extras?.disposalOrderRef?.trim() || "";
+  const placeOfDeath =
+    extras?.placeOfDeath !== undefined
+      ? extras.placeOfDeath.trim()
+      : cert.registration?.placeOfDeath?.trim() || "";
+  const medicalCertIssuedBy =
+    extras?.medicalCertIssuedBy !== undefined
+      ? extras.medicalCertIssuedBy.trim()
+      : cert.registration?.medicalCertIssuedBy?.trim() || "";
+  const disposalOrderRef =
+    extras?.disposalOrderRef !== undefined
+      ? extras.disposalOrderRef.trim()
+      : cert.registration?.disposalOrderRef?.trim() || "";
   const registerEntryNo =
     extras?.registerEntryNo !== undefined
       ? extras.registerEntryNo.trim()
-      : cert.registrationNo || "";
+      : cert.registration?.registerEntryNo?.trim() || cert.registrationNo || "";
   const relationLabel =
     extras?.relationLabel?.trim() || parts.defaultRelationLabel;
   const showQrCode = extras?.showQrCode !== false;

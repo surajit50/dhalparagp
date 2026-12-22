@@ -303,6 +303,21 @@ export async function getDisposalPlaces(filters?: {
   }
 }
 
+function formatPlaceTypeLabel(placeType: DisposalPlaceType): string {
+  if (placeType === "SAMSAN") return "Samsan";
+  if (placeType === "KABARSTHAN") return "Kabarsthan";
+  return "Samsan & Burial Ground";
+}
+
+function resolveCertificateType(
+  placeType: DisposalPlaceType,
+  requestedType: BurialCremationCertificateType
+): BurialCremationCertificateType {
+  if (placeType === "SAMSAN") return "CREMATION";
+  if (placeType === "KABARSTHAN") return "BURIAL";
+  return requestedType;
+}
+
 export async function getActiveDisposalPlaces(placeType?: DisposalPlaceType) {
   try {
     const { actor, permissions } = await getSessionActor();
@@ -313,7 +328,11 @@ export async function getActiveDisposalPlaces(placeType?: DisposalPlaceType) {
     const places = await db.disposalPlace.findMany({
       where: {
         isActive: true,
-        ...(placeType ? { placeType } : {}),
+        ...(placeType
+          ? placeType === "BOTH"
+            ? { placeType: "BOTH" }
+            : { placeType: { in: [placeType, "BOTH"] } }
+          : {}),
       },
       orderBy: { placeName: "asc" },
     });
@@ -369,7 +388,7 @@ export async function createDisposalPlace(
     if (existing) {
       return {
         success: false,
-        message: `A ${data.placeType === "SAMSAN" ? "Samsan" : "Kabarsthan"} named "${data.placeName}" already exists in "${data.villageOrMouza}". Duplicate entries are not allowed.`,
+        message: `A ${formatPlaceTypeLabel(data.placeType)} named "${data.placeName}" already exists in "${data.villageOrMouza}". Duplicate entries are not allowed.`,
         errors: { placeName: "Duplicate location in this village/mouza" },
       };
     }
@@ -395,7 +414,7 @@ export async function createDisposalPlace(
       entityType: "DisposalPlace",
       entityId: created.id,
       referenceNo: `${created.placeType}:${created.placeName}`,
-      details: `Created ${created.placeType === "SAMSAN" ? "Samsan" : "Kabarsthan"} "${created.placeName}" at ${created.villageOrMouza} (${created.gramSansad})`,
+      details: `Created ${formatPlaceTypeLabel(created.placeType)} "${created.placeName}" at ${created.villageOrMouza} (${created.gramSansad})`,
       actor,
       roleLabel: permissions.roleLabel,
     });
@@ -405,7 +424,7 @@ export async function createDisposalPlace(
     return {
       success: true,
       data: created,
-      message: `${created.placeType === "SAMSAN" ? "Samsan" : "Kabarsthan"} added successfully`,
+      message: `${formatPlaceTypeLabel(created.placeType)} added successfully`,
     };
   } catch (error) {
     console.error("createDisposalPlace error:", error);
@@ -456,7 +475,7 @@ export async function updateDisposalPlace(
     if (duplicate) {
       return {
         success: false,
-        message: `Another ${data.placeType === "SAMSAN" ? "Samsan" : "Kabarsthan"} named "${data.placeName}" already exists in "${data.villageOrMouza}".`,
+        message: `Another ${formatPlaceTypeLabel(data.placeType)} named "${data.placeName}" already exists in "${data.villageOrMouza}".`,
       };
     }
 
@@ -481,7 +500,7 @@ export async function updateDisposalPlace(
       entityType: "DisposalPlace",
       entityId: updated.id,
       referenceNo: `${updated.placeType}:${updated.placeName}`,
-      details: `Updated ${updated.placeType === "SAMSAN" ? "Samsan" : "Kabarsthan"} "${updated.placeName}" (${updated.villageOrMouza})`,
+      details: `Updated ${formatPlaceTypeLabel(updated.placeType)} "${updated.placeName}" (${updated.villageOrMouza})`,
       actor,
       roleLabel: permissions.roleLabel,
     });
@@ -530,7 +549,7 @@ export async function toggleDisposalPlaceStatus(
       entityType: "DisposalPlace",
       entityId: updated.id,
       referenceNo: `${updated.placeType}:${updated.placeName}`,
-      details: `${nextActive ? "Activated" : "Deactivated"} ${updated.placeType === "SAMSAN" ? "Samsan" : "Kabarsthan"} "${updated.placeName}" (historical records preserved)`,
+      details: `${nextActive ? "Activated" : "Deactivated"} ${formatPlaceTypeLabel(updated.placeType)} "${updated.placeName}" (historical records preserved)`,
       actor,
       roleLabel: permissions.roleLabel,
     });
@@ -614,9 +633,9 @@ export async function createDeceasedRegistration(
       };
     }
 
-    // Business Rule 3: Certificate / Place Type automatically corresponds to selected place type
+    // Business Rule 3: Certificate / Place Type derives from selected place type (BOTH allows user choice of CREMATION or BURIAL)
     const derivedPlaceType: BurialCremationCertificateType =
-      place.placeType === "SAMSAN" ? "CREMATION" : "BURIAL";
+      resolveCertificateType(place.placeType, data.placeType);
 
     const registrationNo = await generateUniqueRegistrationNo();
 
@@ -625,12 +644,14 @@ export async function createDeceasedRegistration(
         registrationNo,
         deceasedName: data.deceasedName,
         fatherOrHusbandName: data.fatherOrHusbandName,
+        relationWithParentOrSpouse: data.relationWithParentOrSpouse || null,
         motherName: data.motherName || null,
         gender: data.gender,
         ageAtDeath: data.ageAtDeath,
         ageUnit: data.ageUnit,
         dateOfDeath: data.dateOfDeath,
         timeOfDeath: data.timeOfDeath || null,
+        placeOfDeath: data.placeOfDeath || null,
         permanentAddress: data.permanentAddress,
         village: data.village,
         postOffice: data.postOffice,
@@ -646,6 +667,9 @@ export async function createDeceasedRegistration(
         disposalPlaceNameSnapshot: place.placeName,
         disposalPlaceTypeSnapshot: place.placeType,
         dateOfDisposal: data.dateOfDisposal,
+        medicalCertIssuedBy: data.medicalCertIssuedBy || null,
+        disposalOrderRef: data.disposalOrderRef || null,
+        registerEntryNo: data.registerEntryNo || null,
         remarks: data.remarks || null,
         supportingDocuments:
           data.supportingDocuments && data.supportingDocuments.length > 0
@@ -746,19 +770,21 @@ export async function updateDeceasedRegistration(
     }
 
     const derivedPlaceType: BurialCremationCertificateType =
-      place.placeType === "SAMSAN" ? "CREMATION" : "BURIAL";
+      resolveCertificateType(place.placeType, data.placeType);
 
     const updated = await db.deceasedRegistration.update({
       where: { id },
       data: {
         deceasedName: data.deceasedName,
         fatherOrHusbandName: data.fatherOrHusbandName,
+        relationWithParentOrSpouse: data.relationWithParentOrSpouse || null,
         motherName: data.motherName || null,
         gender: data.gender,
         ageAtDeath: data.ageAtDeath,
         ageUnit: data.ageUnit,
         dateOfDeath: data.dateOfDeath,
         timeOfDeath: data.timeOfDeath || null,
+        placeOfDeath: data.placeOfDeath || null,
         permanentAddress: data.permanentAddress,
         village: data.village,
         postOffice: data.postOffice,
@@ -775,6 +801,9 @@ export async function updateDeceasedRegistration(
         disposalPlaceNameSnapshot: place.placeName,
         disposalPlaceTypeSnapshot: place.placeType,
         dateOfDisposal: data.dateOfDisposal,
+        medicalCertIssuedBy: data.medicalCertIssuedBy || null,
+        disposalOrderRef: data.disposalOrderRef || null,
+        registerEntryNo: data.registerEntryNo || null,
         remarks: data.remarks || null,
         supportingDocuments:
           data.supportingDocuments && data.supportingDocuments.length > 0
@@ -1163,11 +1192,12 @@ export async function issueBurialCremationCertificate(input: {
     const issuePlace =
       parsed.data.issuePlace || gp?.gpnameinshort || DEFAULT_GP_SHORT_NAME;
 
-    // Business Rule 3: Certificate type automatically matches disposal place type
+    // Business Rule 3: Certificate type matches disposal place type; BOTH honors the registration's chosen CREMATION/BURIAL type
     const certificateType: BurialCremationCertificateType =
-      registration.disposalPlaceTypeSnapshot === "SAMSAN"
-        ? "CREMATION"
-        : "BURIAL";
+      resolveCertificateType(
+        registration.disposalPlaceTypeSnapshot,
+        registration.placeType
+      );
 
     const certificateNo = await generateUniqueCertificateNo(certificateType);
     const verificationCode = await generateUniqueVerificationCode();
@@ -1300,9 +1330,10 @@ export async function reissueBurialCremationCertificate(input: {
       parsed.data.issuePlace || gp?.gpnameinshort || DEFAULT_GP_SHORT_NAME;
 
     const certificateType: BurialCremationCertificateType =
-      registration.disposalPlaceTypeSnapshot === "SAMSAN"
-        ? "CREMATION"
-        : "BURIAL";
+      resolveCertificateType(
+        registration.disposalPlaceTypeSnapshot,
+        registration.placeType
+      );
 
     const certificateNo = await generateUniqueCertificateNo(certificateType);
     const verificationCode = await generateUniqueVerificationCode();

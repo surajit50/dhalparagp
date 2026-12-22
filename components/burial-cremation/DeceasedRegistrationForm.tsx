@@ -48,12 +48,14 @@ export interface ExistingDeceasedRegistration {
   registrationNo: string;
   deceasedName: string;
   fatherOrHusbandName: string;
+  relationWithParentOrSpouse?: string | null;
   motherName?: string | null;
   gender: "MALE" | "FEMALE" | "OTHER";
   ageAtDeath: number;
   ageUnit: string;
   dateOfDeath: Date | string;
   timeOfDeath?: string | null;
+  placeOfDeath?: string | null;
   permanentAddress: string;
   village: string;
   postOffice: string;
@@ -67,6 +69,9 @@ export interface ExistingDeceasedRegistration {
   placeType: "CREMATION" | "BURIAL";
   disposalPlaceId: string;
   dateOfDisposal: Date | string;
+  medicalCertIssuedBy?: string | null;
+  disposalOrderRef?: string | null;
+  registerEntryNo?: string | null;
   remarks?: string | null;
   supportingDocuments?: SupportingDocumentItem[] | unknown;
   status: string;
@@ -110,6 +115,14 @@ export function DeceasedRegistrationForm({
       ? {
           deceasedName: existingRecord.deceasedName,
           fatherOrHusbandName: existingRecord.fatherOrHusbandName,
+          relationWithParentOrSpouse:
+            (existingRecord.relationWithParentOrSpouse as
+              | "Son of"
+              | "Daughter of"
+              | "Wife of"
+              | "Daughter/Wife of"
+              | "Son/Daughter/Wife of"
+              | "") || "",
           motherName: existingRecord.motherName || "",
           gender: existingRecord.gender,
           ageAtDeath: existingRecord.ageAtDeath,
@@ -117,6 +130,7 @@ export function DeceasedRegistrationForm({
             (existingRecord.ageUnit as "YEARS" | "MONTHS" | "DAYS") || "YEARS",
           dateOfDeath: toInputDate(existingRecord.dateOfDeath) as unknown as Date,
           timeOfDeath: existingRecord.timeOfDeath || "",
+          placeOfDeath: existingRecord.placeOfDeath || "",
           permanentAddress: existingRecord.permanentAddress,
           village: existingRecord.village,
           postOffice: existingRecord.postOffice || "Trimohini",
@@ -132,18 +146,23 @@ export function DeceasedRegistrationForm({
           dateOfDisposal: toInputDate(
             existingRecord.dateOfDisposal
           ) as unknown as Date,
+          medicalCertIssuedBy: existingRecord.medicalCertIssuedBy || "",
+          disposalOrderRef: existingRecord.disposalOrderRef || "",
+          registerEntryNo: existingRecord.registerEntryNo || "",
           remarks: existingRecord.remarks || "",
           supportingDocuments: initialDocs,
         }
       : {
           deceasedName: "",
           fatherOrHusbandName: "",
+          relationWithParentOrSpouse: "Son of",
           motherName: "",
           gender: "MALE",
           ageAtDeath: 60,
           ageUnit: "YEARS",
           dateOfDeath: toInputDate(new Date()) as unknown as Date,
           timeOfDeath: "",
+          placeOfDeath: "",
           permanentAddress: "",
           village: "",
           postOffice: "Trimohini",
@@ -157,26 +176,40 @@ export function DeceasedRegistrationForm({
           placeType: "CREMATION",
           disposalPlaceId: "",
           dateOfDisposal: toInputDate(new Date()) as unknown as Date,
+          medicalCertIssuedBy: "",
+          disposalOrderRef: "",
+          registerEntryNo: "",
           remarks: "",
           supportingDocuments: [],
         },
   });
 
   const selectedPlaceType = form.watch("placeType");
+  const selectedPlaceId = form.watch("disposalPlaceId");
+  const selectedPlace = useMemo(
+    () => activePlaces.find((p) => p.id === selectedPlaceId) || null,
+    [activePlaces, selectedPlaceId]
+  );
   const expectedMasterType =
     selectedPlaceType === "CREMATION" ? "SAMSAN" : "KABARSTHAN";
 
   const filteredPlaces = useMemo(() => {
-    return activePlaces.filter((p) => p.placeType === expectedMasterType);
+    return activePlaces.filter(
+      (p) => p.placeType === expectedMasterType || p.placeType === "BOTH"
+    );
   }, [activePlaces, expectedMasterType]);
 
   const handlePlaceTypeChange = (val: "CREMATION" | "BURIAL") => {
     form.setValue("placeType", val);
-    // Clear selected disposal place if its type no longer matches
+    // Clear selected disposal place only if it does not support the chosen type
     const currentId = form.getValues("disposalPlaceId");
     const currentPlace = activePlaces.find((p) => p.id === currentId);
     const targetMaster = val === "CREMATION" ? "SAMSAN" : "KABARSTHAN";
-    if (currentPlace && currentPlace.placeType !== targetMaster) {
+    if (
+      currentPlace &&
+      currentPlace.placeType !== "BOTH" &&
+      currentPlace.placeType !== targetMaster
+    ) {
       form.setValue("disposalPlaceId", "");
     }
   };
@@ -184,7 +217,7 @@ export function DeceasedRegistrationForm({
   const handleDisposalPlaceSelect = (placeId: string) => {
     form.setValue("disposalPlaceId", placeId, { shouldValidate: true });
     const place = activePlaces.find((p) => p.id === placeId);
-    if (place) {
+    if (place && place.placeType !== "BOTH") {
       form.setValue(
         "placeType",
         place.placeType === "SAMSAN" ? "CREMATION" : "BURIAL"
@@ -288,8 +321,8 @@ export function DeceasedRegistrationForm({
           <Badge variant="outline" className="text-xs">
             Certificate Type Auto-Derived:{" "}
             {selectedPlaceType === "CREMATION"
-              ? "CERTIFICATE OF CREMATION"
-              : "CERTIFICATE OF BURIAL"}
+              ? "CREMATION CERTIFICATE"
+              : "BURIAL CERTIFICATE"}
           </Badge>
         </CardContent>
       </Card>
@@ -316,7 +349,40 @@ export function DeceasedRegistrationForm({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Father&apos;s / Husband&apos;s Name *</Label>
+            <Label>Relation Wording (Certificate)</Label>
+            <Select
+              value={form.watch("relationWithParentOrSpouse") || "Son of"}
+              onValueChange={(v) =>
+                form.setValue(
+                  "relationWithParentOrSpouse",
+                  v as
+                    | "Son of"
+                    | "Daughter of"
+                    | "Wife of"
+                    | "Daughter/Wife of"
+                    | "Son/Daughter/Wife of"
+                )
+              }
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select relation" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Son of">Son of (Late)</SelectItem>
+                <SelectItem value="Daughter of">Daughter of (Late)</SelectItem>
+                <SelectItem value="Wife of">Wife of (Late)</SelectItem>
+                <SelectItem value="Daughter/Wife of">
+                  Daughter/Wife of (Late)
+                </SelectItem>
+                <SelectItem value="Son/Daughter/Wife of">
+                  Son/Daughter/Wife of (Late)
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Father&apos;s / Husband&apos;s Name (Late) *</Label>
             <Input
               {...form.register("fatherOrHusbandName")}
               placeholder="Father's or Husband's name"
@@ -337,12 +403,24 @@ export function DeceasedRegistrationForm({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Gender *</Label>
+            <Label>Sex / Gender *</Label>
             <Select
               value={form.watch("gender")}
-              onValueChange={(v) =>
-                form.setValue("gender", v as "MALE" | "FEMALE" | "OTHER")
-              }
+              onValueChange={(v) => {
+                const g = v as "MALE" | "FEMALE" | "OTHER";
+                form.setValue("gender", g);
+                const currRel = form.getValues("relationWithParentOrSpouse");
+                if (!existingRecord || !currRel) {
+                  form.setValue(
+                    "relationWithParentOrSpouse",
+                    g === "MALE"
+                      ? "Son of"
+                      : g === "FEMALE"
+                      ? "Daughter/Wife of"
+                      : "Son/Daughter/Wife of"
+                  );
+                }
+              }}
             >
               <SelectTrigger>
                 <SelectValue />
@@ -407,6 +485,19 @@ export function DeceasedRegistrationForm({
           </div>
 
           <div className="space-y-1.5 md:col-span-2">
+            <Label>Place of Death (Matches Certificate Row 7)</Label>
+            <Input
+              {...form.register("placeOfDeath")}
+              placeholder="e.g., Residence at Village..., or Hospital name & address"
+            />
+            {form.formState.errors.placeOfDeath && (
+              <p className="text-xs text-red-600">
+                {form.formState.errors.placeOfDeath.message}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5 md:col-span-3">
             <Label>
               Aadhaar Number (Optional — Restricted Access, Masked in Lists &amp;
               Never Exposed Publicly)
@@ -433,12 +524,12 @@ export function DeceasedRegistrationForm({
       <Card>
         <CardHeader>
           <CardTitle className="text-base font-bold">
-            2. Permanent Address Details
+            2. Residential Address Details
           </CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-1.5 md:col-span-3">
-            <Label>Permanent Address *</Label>
+            <Label>Residential / Permanent Address *</Label>
             <Textarea
               rows={2}
               {...form.register("permanentAddress")}
@@ -552,7 +643,7 @@ export function DeceasedRegistrationForm({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Place Type (Determines Certificate Type) *</Label>
+            <Label>Disposal Method (Certificate Type) *</Label>
             <Select
               value={selectedPlaceType}
               onValueChange={(v) =>
@@ -564,18 +655,24 @@ export function DeceasedRegistrationForm({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="CREMATION">
-                  Cremation — Samsan (শ্মশান)
+                  Cremation / Burning — Samsan (শ্মশান)
                 </SelectItem>
                 <SelectItem value="BURIAL">
-                  Burial — Kabarsthan (কবরস্থান)
+                  Burial — Samsan / Kabarsthan (সমাধি / কবরস্থান)
                 </SelectItem>
               </SelectContent>
             </Select>
+            {selectedPlace?.placeType === "BOTH" && (
+              <p className="text-xs text-indigo-700">
+                This ground supports both burning (cremation) and burial. Select
+                the method used above.
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
             <Label>
-              Active {selectedPlaceType === "CREMATION" ? "Samsan" : "Kabarsthan"}{" "}
+              Active {selectedPlaceType === "CREMATION" ? "Samsan" : "Burial Ground / Samsan"}{" "}
               Name *
             </Label>
             <Select
@@ -586,7 +683,7 @@ export function DeceasedRegistrationForm({
                 <SelectValue
                   placeholder={
                     filteredPlaces.length === 0
-                      ? `No active ${selectedPlaceType === "CREMATION" ? "Samsan" : "Kabarsthan"} found`
+                      ? `No active ${selectedPlaceType === "CREMATION" ? "Samsan" : "Burial / Samsan"} found`
                       : "Select active location"
                   }
                 />
@@ -597,10 +694,16 @@ export function DeceasedRegistrationForm({
                     <span className="flex items-center gap-1.5">
                       {p.placeType === "SAMSAN" ? (
                         <Flame className="w-3.5 h-3.5 text-amber-600" />
-                      ) : (
+                      ) : p.placeType === "KABARSTHAN" ? (
                         <Landmark className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <>
+                          <Flame className="w-3.5 h-3.5 text-amber-600" />
+                          <Landmark className="w-3.5 h-3.5 text-emerald-600" />
+                        </>
                       )}
                       {p.placeName} ({p.villageOrMouza})
+                      {p.placeType === "BOTH" ? " — Both" : ""}
                     </span>
                   </SelectItem>
                 ))}
@@ -637,15 +740,66 @@ export function DeceasedRegistrationForm({
         </CardContent>
       </Card>
 
-      {/* Section 4: Supporting Documents */}
+      {/* Section 4: Reference Documents (Official Certificate Format) */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base font-bold">
-            4. Supporting Documents (PDF / Image up to 2 MB)
+            4. Reference Documents &amp; Uploads (As Per Official Certificate Format)
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+        <CardContent className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <Label>1. Medical Death Certificate Issued By</Label>
+              <Input
+                {...form.register("medicalCertIssuedBy")}
+                placeholder="e.g., Dr. Name / BPHC / Hospital"
+              />
+              {form.formState.errors.medicalCertIssuedBy && (
+                <p className="text-xs text-red-600">
+                  {form.formState.errors.medicalCertIssuedBy.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>2. Disposal Order / Police Permission</Label>
+              <Input
+                {...form.register("disposalOrderRef")}
+                placeholder="Order / Memo No. (if applicable)"
+              />
+              {form.formState.errors.disposalOrderRef && (
+                <p className="text-xs text-red-600">
+                  {form.formState.errors.disposalOrderRef.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>
+                3.{" "}
+                {selectedPlaceType === "CREMATION"
+                  ? "Cremation Ground"
+                  : "Burial Ground"}{" "}
+                Register Entry No.
+              </Label>
+              <Input
+                {...form.register("registerEntryNo")}
+                placeholder="Defaults to Registration No. if blank"
+              />
+              {form.formState.errors.registerEntryNo && (
+                <p className="text-xs text-red-600">
+                  {form.formState.errors.registerEntryNo.message}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="border-t pt-4 space-y-3">
+            <p className="text-sm font-medium text-slate-700">
+              Supporting Document Attachments (PDF / Image up to 2 MB)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div className="space-y-1.5">
               <Label>Document Label</Label>
               <Input
@@ -678,39 +832,40 @@ export function DeceasedRegistrationForm({
                 />
               </label>
             </div>
-          </div>
-
-          {documents.length > 0 && (
-            <div className="space-y-2">
-              {documents.map((doc, idx) => (
-                <div
-                  key={`${doc.url}-${idx}`}
-                  className="flex items-center justify-between border rounded-lg px-3 py-2 bg-muted/30"
-                >
-                  <div className="flex items-center gap-2 text-sm">
-                    <FileText className="w-4 h-4 text-orange-600" />
-                    <span className="font-medium">{doc.name}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button variant="ghost" size="sm" asChild>
-                      <a href={doc.url} target="_blank" rel="noreferrer">
-                        <ExternalLink className="w-4 h-4" />
-                      </a>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => removeDocument(idx)}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
             </div>
-          )}
+
+            {documents.length > 0 && (
+              <div className="space-y-2">
+                {documents.map((doc, idx) => (
+                  <div
+                    key={`${doc.url}-${idx}`}
+                    className="flex items-center justify-between border rounded-lg px-3 py-2 bg-muted/30"
+                  >
+                    <div className="flex items-center gap-2 text-sm">
+                      <FileText className="w-4 h-4 text-orange-600" />
+                      <span className="font-medium">{doc.name}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button variant="ghost" size="sm" asChild>
+                        <a href={doc.url} target="_blank" rel="noreferrer">
+                          <ExternalLink className="w-4 h-4" />
+                        </a>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => removeDocument(idx)}
+                        className="text-red-600 hover:text-red-700"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
 

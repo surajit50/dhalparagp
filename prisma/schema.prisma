@@ -4943,6 +4943,7 @@ model NregaAuditLog {
 enum DisposalPlaceType {
   SAMSAN
   KABARSTHAN
+  BOTH
 }
 
 enum BurialCremationCertificateType {
@@ -4997,12 +4998,14 @@ model DeceasedRegistration {
   registrationNo            String                           @unique
   deceasedName              String
   fatherOrHusbandName       String
+  relationWithParentOrSpouse String?
   motherName                String?
   gender                    DeceasedGender
   ageAtDeath                Int
   ageUnit                   String                           @default("YEARS")
   dateOfDeath               DateTime
   timeOfDeath               String?
+  placeOfDeath              String?
   permanentAddress          String
   village                   String
   postOffice                String
@@ -5019,6 +5022,9 @@ model DeceasedRegistration {
   disposalPlaceNameSnapshot String
   disposalPlaceTypeSnapshot DisposalPlaceType
   dateOfDisposal            DateTime
+  medicalCertIssuedBy       String?
+  disposalOrderRef          String?
+  registerEntryNo           String?
   remarks                   String?
   supportingDocuments       Json?
   status                    BurialCremationApplicationStatus @default(PENDING)

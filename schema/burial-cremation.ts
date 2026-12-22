@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const DisposalPlaceTypeEnum = z.enum(["SAMSAN", "KABARSTHAN"]);
+export const DisposalPlaceTypeEnum = z.enum(["SAMSAN", "KABARSTHAN", "BOTH"]);
 export type DisposalPlaceTypeValue = z.infer<typeof DisposalPlaceTypeEnum>;
 
 export const BurialCremationCertificateTypeEnum = z.enum(["CREMATION", "BURIAL"]);
@@ -85,6 +85,16 @@ export const DeceasedRegistrationSchema = z
       .trim()
       .min(2, "Father's / Husband's name is required")
       .max(120, "Name cannot exceed 120 characters"),
+    relationWithParentOrSpouse: z
+      .enum([
+        "Son of",
+        "Daughter of",
+        "Wife of",
+        "Daughter/Wife of",
+        "Son/Daughter/Wife of",
+      ])
+      .optional()
+      .or(z.literal("")),
     motherName: z
       .string()
       .trim()
@@ -109,6 +119,12 @@ export const DeceasedRegistrationSchema = z
       .string()
       .trim()
       .max(20, "Time of death cannot exceed 20 characters")
+      .optional()
+      .or(z.literal("")),
+    placeOfDeath: z
+      .string()
+      .trim()
+      .max(200, "Place of death cannot exceed 200 characters")
       .optional()
       .or(z.literal("")),
     permanentAddress: z
@@ -174,6 +190,24 @@ export const DeceasedRegistrationSchema = z
       required_error: "Date of cremation / burial is required",
       invalid_type_error: "Invalid date of cremation / burial",
     }),
+    medicalCertIssuedBy: z
+      .string()
+      .trim()
+      .max(200, "Cannot exceed 200 characters")
+      .optional()
+      .or(z.literal("")),
+    disposalOrderRef: z
+      .string()
+      .trim()
+      .max(200, "Cannot exceed 200 characters")
+      .optional()
+      .or(z.literal("")),
+    registerEntryNo: z
+      .string()
+      .trim()
+      .max(100, "Cannot exceed 100 characters")
+      .optional()
+      .or(z.literal("")),
     remarks: z
       .string()
       .trim()

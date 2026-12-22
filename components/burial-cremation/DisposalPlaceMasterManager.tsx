@@ -68,7 +68,7 @@ import { Label } from "@/components/ui/label";
 export interface DisposalPlaceRecord {
   id: string;
   placeName: string;
-  placeType: "SAMSAN" | "KABARSTHAN";
+  placeType: "SAMSAN" | "KABARSTHAN" | "BOTH";
   villageOrMouza: string;
   gramSansad: string;
   address: string;
@@ -290,6 +290,9 @@ export function DisposalPlaceMasterManager({
                 <SelectItem value="KABARSTHAN">
                   Kabarsthan / Burial (কবরস্থান)
                 </SelectItem>
+                <SelectItem value="BOTH">
+                  Both — Cremation &amp; Burial (উভয়)
+                </SelectItem>
               </SelectContent>
             </Select>
 
@@ -375,9 +378,14 @@ export function DisposalPlaceMasterManager({
                         <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 gap-1">
                           <Flame className="w-3 h-3" /> Samsan (শ্মশান)
                         </Badge>
-                      ) : (
+                      ) : place.placeType === "KABARSTHAN" ? (
                         <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 gap-1">
                           <Landmark className="w-3 h-3" /> Kabarsthan (কবরস্থান)
+                        </Badge>
+                      ) : (
+                        <Badge className="bg-indigo-100 text-indigo-800 hover:bg-indigo-100 gap-1">
+                          <Flame className="w-3 h-3" />
+                          <Landmark className="w-3 h-3" /> Both (Cremation &amp; Burial)
                         </Badge>
                       )}
                     </TableCell>
@@ -483,7 +491,7 @@ export function DisposalPlaceMasterManager({
               <Select
                 value={form.watch("placeType")}
                 onValueChange={(v) =>
-                  form.setValue("placeType", v as "SAMSAN" | "KABARSTHAN")
+                  form.setValue("placeType", v as "SAMSAN" | "KABARSTHAN" | "BOTH")
                 }
               >
                 <SelectTrigger>
@@ -495,6 +503,9 @@ export function DisposalPlaceMasterManager({
                   </SelectItem>
                   <SelectItem value="KABARSTHAN">
                     Kabarsthan / Burial Ground (কবরস্থান)
+                  </SelectItem>
+                  <SelectItem value="BOTH">
+                    Both — Cremation &amp; Burial in Same Place (উভয়)
                   </SelectItem>
                 </SelectContent>
               </Select>

@@ -89,12 +89,14 @@ export interface DeceasedRecordItem {
   registrationNo: string;
   deceasedName: string;
   fatherOrHusbandName: string;
+  relationWithParentOrSpouse?: string | null;
   motherName?: string | null;
   gender: "MALE" | "FEMALE" | "OTHER";
   ageAtDeath: number;
   ageUnit: string;
   dateOfDeath: Date | string;
   timeOfDeath?: string | null;
+  placeOfDeath?: string | null;
   permanentAddress: string;
   village: string;
   postOffice: string;
@@ -110,6 +112,9 @@ export interface DeceasedRecordItem {
   disposalPlaceId: string;
   disposalPlaceNameSnapshot: string;
   dateOfDisposal: Date | string;
+  medicalCertIssuedBy?: string | null;
+  disposalOrderRef?: string | null;
+  registerEntryNo?: string | null;
   remarks?: string | null;
   supportingDocuments?: Array<{ name: string; url: string }> | unknown;
   status: "PENDING" | "APPROVED" | "REJECTED" | "ISSUED" | "CANCELLED";
@@ -769,6 +774,11 @@ export function DeceasedRecordsTable({
                     {fmtDate(viewRecord.dateOfDeath)}{" "}
                     {viewRecord.timeOfDeath ? `at ${viewRecord.timeOfDeath}` : ""}
                   </p>
+                  {viewRecord.placeOfDeath && (
+                    <p className="text-xs text-muted-foreground">
+                      Place: {viewRecord.placeOfDeath}
+                    </p>
+                  )}
                 </div>
                 <div className="sm:col-span-2">
                   <span className="text-xs text-muted-foreground">Permanent Address</span>
@@ -794,6 +804,36 @@ export function DeceasedRecordsTable({
                     {fmtDate(viewRecord.dateOfDisposal)}
                   </p>
                 </div>
+                {(viewRecord.medicalCertIssuedBy ||
+                  viewRecord.disposalOrderRef ||
+                  viewRecord.registerEntryNo) && (
+                  <div className="sm:col-span-2 border-t pt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div>
+                      <span className="text-xs text-muted-foreground">
+                        Medical Death Cert. Issued By
+                      </span>
+                      <p className="text-xs font-medium">
+                        {viewRecord.medicalCertIssuedBy || "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground">
+                        Disposal Order / Police Permission
+                      </span>
+                      <p className="text-xs font-medium">
+                        {viewRecord.disposalOrderRef || "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground">
+                        Register Entry No.
+                      </span>
+                      <p className="text-xs font-mono font-medium">
+                        {viewRecord.registerEntryNo || "—"}
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <div className="sm:col-span-2">
                   <span className="text-xs text-muted-foreground flex items-center gap-1">
                     <ShieldAlert className="w-3.5 h-3.5" /> Aadhaar Number (Restricted)

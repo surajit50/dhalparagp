@@ -239,11 +239,17 @@ export function CertificatePrintTemplate({
   const [relationLabel, setRelationLabel] = useState<string>(
     parts.defaultRelationLabel
   );
-  const [placeOfDeath, setPlaceOfDeath] = useState<string>("");
-  const [medicalCertIssuedBy, setMedicalCertIssuedBy] = useState<string>("");
-  const [disposalOrderRef, setDisposalOrderRef] = useState<string>("");
+  const [placeOfDeath, setPlaceOfDeath] = useState<string>(
+    certificate.registration?.placeOfDeath || ""
+  );
+  const [medicalCertIssuedBy, setMedicalCertIssuedBy] = useState<string>(
+    certificate.registration?.medicalCertIssuedBy || ""
+  );
+  const [disposalOrderRef, setDisposalOrderRef] = useState<string>(
+    certificate.registration?.disposalOrderRef || ""
+  );
   const [registerEntryNo, setRegisterEntryNo] = useState<string>(
-    certificate.registrationNo || ""
+    certificate.registration?.registerEntryNo || certificate.registrationNo || ""
   );
   const [showQrCode, setShowQrCode] = useState<boolean>(true);
 
